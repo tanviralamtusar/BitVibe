@@ -32,6 +32,8 @@ import com.bitvibe.app.domain.player.MusicController
 import com.bitvibe.app.ui.glass.AmbientBackground
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import com.bitvibe.app.ui.glass.LocalHazeState
+import com.bitvibe.app.ui.glass.LocalVisibilityScope
+import com.bitvibe.app.ui.glass.Motion
 import com.bitvibe.app.ui.navigation.GlassTabBar
 import com.bitvibe.app.ui.navigation.Screen
 import com.bitvibe.app.ui.player.MiniPlayer
@@ -53,6 +55,7 @@ fun AppShell(
     selectedTab: Screen?,
     onSelectTab: (Screen) -> Unit,
     onExpandPlayer: () -> Unit,
+    playerOpen: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val haze = remember { HazeState() }
@@ -99,12 +102,22 @@ fun AppShell(
                     .padding(bottom = BarBottomMargin),
                 verticalArrangement = Arrangement.spacedBy(BarGap)
             ) {
+                // Stays in the layout while the full player is open (only fades), so the cover can
+                // fly between the two and the tab bar never jumps.
                 AnimatedVisibility(
                     visible = song != null,
-                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+                    enter = fadeIn(Motion.tween()) + expandVertically(Motion.tween(), expandFrom = Alignment.Bottom),
+                    exit = fadeOut(Motion.tween(Motion.Quick)) + shrinkVertically(Motion.tween(), shrinkTowards = Alignment.Bottom)
                 ) {
-                    MiniPlayer(musicController = musicController, onExpand = onExpandPlayer, accent = accent)
+                    AnimatedVisibility(
+                        visible = !playerOpen,
+                        enter = fadeIn(Motion.tween(Motion.Standard, delayMillis = 120)),
+                        exit = fadeOut(Motion.tween(Motion.Quick))
+                    ) {
+                        CompositionLocalProvider(LocalVisibilityScope provides this) {
+                            MiniPlayer(musicController = musicController, onExpand = onExpandPlayer, accent = accent)
+                        }
+                    }
                 }
                 GlassTabBar(selected = selectedTab, onSelect = onSelectTab)
             }

@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.home
 
+import com.bitvibe.app.ui.glass.revealOnOpen
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,6 +145,7 @@ fun HomeScreen(
             items(rows) { pair ->
                 Row(
                     modifier = Modifier
+                        .revealOnOpen()
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -1,13 +1,9 @@
 package com.bitvibe.app.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -40,7 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.bitvibe.app.ui.glass.Haptic
+import com.bitvibe.app.ui.glass.Motion
 import com.bitvibe.app.ui.glass.glass
+import com.bitvibe.app.ui.glass.pressClick
 
 val TabItems = listOf(Screen.Home, Screen.Explore, Screen.YouTube, Screen.Library)
 
@@ -89,7 +87,8 @@ fun GlassTabBar(
         val index = items.indexOf(selected)
         val pillX by animateDpAsState(
             targetValue = inset + slot * index.coerceAtLeast(0),
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            // One fast-then-slow glide, no overshoot.
+            animationSpec = Motion.tween(420),
             label = "tabPill"
         )
         if (index >= 0) {
@@ -118,6 +117,7 @@ fun GlassTabBar(
                 val isSelected = screen == selected
                 val color by animateColorAsState(
                     if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                    animationSpec = Motion.tween(),
                     label = "tabColor"
                 )
                 Column(
@@ -127,11 +127,9 @@ fun GlassTabBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .semantics { this.selected = isSelected }
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            role = Role.Tab
-                        ) { onSelect(screen) }
+                        .pressClick(pressedScale = 0.88f, role = Role.Tab, haptic = Haptic.Tick) {
+                            if (!isSelected) onSelect(screen)
+                        }
                 ) {
                     Icon(
                         imageVector = if (isSelected) screen.selectedIcon else screen.icon,

@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.library
 
+import com.bitvibe.app.ui.glass.revealOnOpen
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -213,6 +214,7 @@ fun LibraryScreen(
 
                     items(playlists, key = { it.id }) { playlist ->
                         PlaylistItem(
+                            modifier = Modifier.revealOnOpen().animateItem(),
                             playlist = playlist,
                             onClick = { onPlaylistClick(playlist.id) }
                         )
@@ -230,6 +232,7 @@ fun LibraryScreen(
                     val expanded = expandedGroup == group.key
                     item(key = "group:${group.key}") {
                         SongGroupRow(
+                            modifier = Modifier.revealOnOpen().animateItem(),
                             group = group,
                             icon = groupIcon,
                             circular = selectedFilter == FILTER_ARTISTS,
@@ -241,6 +244,7 @@ fun LibraryScreen(
                     if (expanded) {
                         items(group.songs, key = { "song:${group.key}:${it.id}" }) { audio ->
                             GroupSongRow(
+                                modifier = Modifier.animateItem(),
                                 audio = audio,
                                 onClick = { libraryViewModel.playSong(audio, group.songs) }
                             )
@@ -282,10 +286,11 @@ private fun SongGroupRow(
     circular: Boolean,
     expanded: Boolean,
     onClick: () -> Unit,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
@@ -338,9 +343,9 @@ private fun SongGroupRow(
 }
 
 @Composable
-private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit) {
+private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(start = 90.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
@@ -368,10 +373,11 @@ private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit) {
 @Composable
 private fun PlaylistItem(
     playlist: Playlist,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),

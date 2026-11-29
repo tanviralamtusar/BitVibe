@@ -84,6 +84,7 @@ class GlassScreenshotTest {
     @Test
     fun shell_withMiniPlayer() {
         val controller = FakeController(song(1, "Golden Hour Static", "Lumen Avenue"), playing = true, position = 81_000L)
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             BitVibeTheme {
                 AppShell(
@@ -105,6 +106,7 @@ class GlassScreenshotTest {
             playbackSpeed.value = 0.75f; queueIndex.value = 2; queueSize.value = 14
             repeatMode.value = 2
         }
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             BitVibeTheme {
                 PlayerContent(controller, accent = Color(0xFFE8743B), levels = levels, onCollapse = {}, animatedBackdrop = false)
@@ -116,6 +118,7 @@ class GlassScreenshotTest {
     @Test
     fun player_paused_noArt() {
         val controller = FakeController(song(2, "Untitled demo 04", "Unknown artist", album = "", art = null), playing = false, position = 12_000L)
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             BitVibeTheme {
                 PlayerContent(controller, accent = Color(0xFF1ED8B4), levels = levels, onCollapse = {}, animatedBackdrop = false)
@@ -164,7 +167,7 @@ private fun SampleLibrary() {
     }
 }
 
-private class FakeController(song: AudioFile?, playing: Boolean, position: Long) : MusicController {
+internal class FakeController(song: AudioFile?, playing: Boolean, position: Long) : MusicController {
     override val isPlaying = MutableStateFlow(playing)
     override val currentSong = MutableStateFlow(song)
     override val playbackSpeed = MutableStateFlow(1f)

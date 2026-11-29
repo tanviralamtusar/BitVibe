@@ -6,7 +6,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.CompositionLocalProvider
+import com.bitvibe.app.ui.glass.LocalRevealClock
+import com.bitvibe.app.ui.glass.LocalSharedTransitionScope
+import com.bitvibe.app.ui.glass.LocalVisibilityScope
+import com.bitvibe.app.ui.glass.Motion
+import com.bitvibe.app.ui.glass.rememberRevealClock
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -79,6 +89,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
     val navController = rememberNavController()
@@ -88,7 +99,8 @@ fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
     val accent = rememberSongAccent(song, playerViewModel)
     val entry by navController.currentBackStackEntryAsState()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+      CompositionLocalProvider(LocalSharedTransitionScope provides this) {
         AppShell(
             musicController = musicController,
             accent = accent,
@@ -100,61 +112,116 @@ fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
                     restoreState = true
                 }
             },
-            onExpandPlayer = { showPlayerScreen = true }
+            onExpandPlayer = { showPlayerScreen = true },
+            playerOpen = showPlayerScreen
         ) {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                // Tabs: a quick cross-fade with a hint of depth. Pushed pages (Settings, a playlist)
+                // slide in from the right and back out the same way.
+                enterTransition = {
+                    if (isPush(targetState.destination.route)) {
+                        slideInHorizontally(Motion.tween(Motion.Emphasized)) { it / 3 } + fadeIn(Motion.tween(Motion.Standard))
+                    } else {
+                        fadeIn(Motion.tween(Motion.Standard, delayMillis = 60)) + scaleIn(Motion.tween(Motion.Standard), initialScale = 0.985f)
+                    }
+                },
+                exitTransition = {
+                    if (isPush(targetState.destination.route)) {
+                        slideOutHorizontally(Motion.tween(Motion.Emphasized)) { -it / 8 } + fadeOut(Motion.tween(Motion.Standard))
+                    } else {
+                        fadeOut(Motion.tween(Motion.Quick))
+                    }
+                },
+                popEnterTransition = {
+                    if (isPush(initialState.destination.route)) {
+                        slideInHorizontally(Motion.tween(Motion.Emphasized)) { -it / 8 } + fadeIn(Motion.tween(Motion.Standard))
+                    } else {
+                        fadeIn(Motion.tween(Motion.Standard, delayMillis = 60))
+                    }
+                },
+                popExitTransition = {
+                    if (isPush(initialState.destination.route)) {
+                        slideOutHorizontally(Motion.tween(Motion.Emphasized)) { it / 3 } + fadeOut(Motion.tween(Motion.Standard))
+                    } else {
+                        fadeOut(Motion.tween(Motion.Quick))
+                    }
+                }
             ) {
                 composable(Screen.Home.route) {
+                  RevealScope {
                     com.bitvibe.app.ui.screens.home.HomeScreen(
                         onSettingsClick = {
                             navController.navigate(Screen.Settings.route)
                         }
                     )
+                  }
                 }
                 composable(Screen.Explore.route) {
+                  RevealScope {
                     com.bitvibe.app.ui.screens.explore.ExploreScreen()
+                  }
                 }
                 composable(Screen.YouTube.route) {
+                  RevealScope {
                     com.bitvibe.app.ui.screens.youtube.YouTubeScreen()
+                  }
                 }
                 composable(Screen.Library.route) {
+                  RevealScope {
                     com.bitvibe.app.ui.screens.library.LibraryScreen(
                         onPlaylistClick = { playlistId ->
                             navController.navigate(Screen.PlaylistDetail.createRoute(playlistId))
                         }
                     )
+                  }
                 }
                 composable(
                     route = Screen.PlaylistDetail.route,
                     arguments = listOf(navArgument(Screen.PlaylistDetail.ARG_ID) { type = NavType.LongType })
                 ) { navEntry ->
+                  RevealScope {
                     com.bitvibe.app.ui.screens.playlists.PlaylistDetailScreen(
                         playlistId = navEntry.arguments?.getLong(Screen.PlaylistDetail.ARG_ID) ?: 0L,
                         onBack = { navController.popBackStack() }
                     )
+                  }
                 }
                 composable(Screen.Settings.route) {
+                  RevealScope {
                     com.bitvibe.app.ui.screens.settings.SettingsScreen()
+                  }
                 }
             }
         }
 
-        // The full player slides up over the shell like a card and is swiped (or backed) away.
+        // The full player rises over the shell while the mini player's artwork flies into the
+        // big cover (and back on close). Swiped or backed away, it sinks the same way it came.
         AnimatedVisibility(
             visible = showPlayerScreen && song != null,
-            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = 380f)) { it } + fadeIn(),
-            exit = slideOutVertically(spring(dampingRatio = 1f, stiffness = 500f)) { it } + fadeOut()
+            enter = slideInVertically(Motion.tween(Motion.Emphasized)) { it / 5 } + fadeIn(Motion.tween(Motion.Standard)),
+            exit = slideOutVertically(Motion.tween(Motion.Emphasized)) { it / 4 } + fadeOut(Motion.tween(Motion.Standard))
         ) {
-            // System back collapses the full player instead of leaving the app.
-            BackHandler { showPlayerScreen = false }
-            PlayerScreen(
-                musicController = musicController,
-                onCollapse = { showPlayerScreen = false },
-                viewModel = playerViewModel
-            )
+            CompositionLocalProvider(LocalVisibilityScope provides this) {
+                // System back collapses the full player instead of leaving the app.
+                BackHandler { showPlayerScreen = false }
+                PlayerScreen(
+                    musicController = musicController,
+                    onCollapse = { showPlayerScreen = false },
+                    viewModel = playerViewModel
+                )
+            }
         }
+      }
     }
+}
+
+private fun isPush(route: String?) = route == Screen.Settings.route || route == Screen.PlaylistDetail.route
+
+/** Gives a screen its own reveal clock, so its rows rise in one after another when it opens. */
+@Composable
+private fun RevealScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalRevealClock provides rememberRevealClock(), content = content)
 }
