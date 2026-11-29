@@ -10,7 +10,7 @@ plugins {
 
 android {
     namespace = "com.bitvibe.app"
-    compileSdk = 35
+    compileSdk = 36 // android-youtube-player 13.x requires compileSdk 36
 
     defaultConfig {
         applicationId = "com.bitvibe.app"

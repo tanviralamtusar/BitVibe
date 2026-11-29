@@ -319,39 +319,90 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
     }
 }
 
-/** YouTube's IFrame player. Pauses when the app goes to the background and is released with the screen. */
+/**
+ * YouTube's IFrame player. Pauses when the app goes to the background and is released with the
+ * screen. If YouTube refuses to play a video here, says why and offers to open it in YouTube.
+ */
 @Composable
 private fun YouTubeEmbed(videoId: String, onPlaying: () -> Unit, modifier: Modifier = Modifier) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
     var player by remember { mutableStateOf<YouTubePlayer?>(null) }
     val currentOnPlaying by rememberUpdatedState(onPlaying)
+    val playerError = remember { mutableStateOf<PlayerConstants.PlayerError?>(null) }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            YouTubePlayerView(context).apply {
-                enableAutomaticInitialization = false
-                // Ties the player to the activity: it pauses on stop (no background play).
-                lifecycleOwner.lifecycle.addObserver(this)
-                initialize(
-                    object : AbstractYouTubePlayerListener() {
-                        override fun onReady(youTubePlayer: YouTubePlayer) {
-                            player = youTubePlayer
-                        }
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { viewContext ->
+                YouTubePlayerView(viewContext).apply {
+                    enableAutomaticInitialization = false
+                    // Ties the player to the activity: it pauses on stop (no background play).
+                    lifecycleOwner.lifecycle.addObserver(this)
+                    initialize(
+                        object : AbstractYouTubePlayerListener() {
+                            override fun onReady(youTubePlayer: YouTubePlayer) {
+                                player = youTubePlayer
+                            }
 
-                        override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
-                            if (state == PlayerConstants.PlayerState.PLAYING) currentOnPlaying()
-                        }
-                    },
-                    IFramePlayerOptions.Builder().controls(1).fullscreen(0).build()
-                )
+                            override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                                if (state == PlayerConstants.PlayerState.PLAYING) {
+                                    playerError.value = null
+                                    currentOnPlaying()
+                                }
+                            }
+
+                            override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
+                                playerError.value = error
+                            }
+                        },
+                        // The builder sends the app's package name as the embed origin; YouTube
+                        // rejects embeds without one ("Video player configuration error").
+                        IFramePlayerOptions.Builder(viewContext).controls(1).fullscreen(0).build()
+                    )
+                }
+            },
+            onRelease = { view ->
+                lifecycleOwner.lifecycle.removeObserver(view)
+                view.release()
             }
-        },
-        onRelease = { view ->
-            lifecycleOwner.lifecycle.removeObserver(view)
-            view.release()
+        )
+
+        playerError.value?.let { e ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    when (e) {
+                        PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER ->
+                            "The owner doesn't allow this video to play outside YouTube."
+                        PlayerConstants.PlayerError.VIDEO_NOT_FOUND -> "This video is private or was removed."
+                        PlayerConstants.PlayerError.REQUEST_MISSING_HTTP_REFERER ->
+                            "YouTube rejected the player (configuration error)."
+                        else -> "YouTube couldn't play this video."
+                    },
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                TextButton(onClick = {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.youtube.com/watch?v=$videoId")
+                    )
+                    runCatching { context.startActivity(intent) }
+                }) {
+                    Text("Open in YouTube", color = BitVibeCyan)
+                }
+            }
         }
-    )
+    }
+
+    LaunchedEffect(videoId) { playerError.value = null }
 
     // Load (and autoplay) whenever the selected video changes, once the player is ready.
     LaunchedEffect(videoId, player) {

@@ -17,7 +17,7 @@ accompanist = "0.34.0"
 coroutines = "1.9.0"
 datastore = "1.0.0"
 coil = "2.6.0"
-youtubePlayer = "12.1.2"
+youtubePlayer = "13.1.0"
 
 newpipeExtractor = "v0.27.1"
 okhttp = "4.12.0"
