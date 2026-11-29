@@ -3,19 +3,21 @@ package com.bitvibe.app.ui.screens.youtube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitvibe.app.data.youtube.YouTubeApi
-import com.bitvibe.app.data.youtube.DownloadStatus
+import com.bitvibe.app.data.youtube.DownloadEntry
 import com.bitvibe.app.data.youtube.YouTubeApiException
 import com.bitvibe.app.data.youtube.YouTubeDownloadRepository
 import com.bitvibe.app.data.youtube.YouTubeFavoriteDao
 import com.bitvibe.app.data.youtube.YouTubeVideo
 import com.bitvibe.app.data.youtube.toFavorite
 import com.bitvibe.app.domain.player.MusicController
+import com.bitvibe.app.domain.repository.MediaRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,15 +37,38 @@ class YouTubeViewModel @Inject constructor(
     private val api: YouTubeApi,
     private val favoriteDao: YouTubeFavoriteDao,
     private val musicController: MusicController,
-    private val downloads: YouTubeDownloadRepository
+    private val downloader: YouTubeDownloadRepository,
+    private val mediaRepository: MediaRepository
 ) : ViewModel() {
 
-    /** Download status per video id (audio saved to Music/BeatVibe). */
-    val downloadStatus: StateFlow<Map<String, DownloadStatus>> = downloads.downloads
+    /** Downloads by video id, oldest first (audio saved to Music/BeatVibe). */
+    val downloads: StateFlow<Map<String, DownloadEntry>> = downloader.downloads
 
-    fun download(video: YouTubeVideo) = downloads.download(video.id)
+    fun download(video: YouTubeVideo) =
+        downloader.download(video.id, video.title, video.channelTitle, video.thumbnailUrl)
 
-    fun cancelDownload(video: YouTubeVideo) = downloads.cancel(video.id)
+    /** True when [text] is (or contains) a YouTube / YouTube Music link. */
+    fun isYouTubeLink(text: String): Boolean = downloader.isYouTubeLink(text)
+
+    /** Downloads the track behind a pasted link. Returns false if it isn't a YouTube link. */
+    fun downloadLink(text: String): Boolean = downloader.downloadFromSharedText(text)
+
+    fun cancelDownload(videoId: String) = downloader.cancel(videoId)
+
+    fun clearFinishedDownloads() = downloader.clearFinished()
+
+    /** Plays a finished download in BeatVibe's own player. */
+    fun playDownloaded(mediaId: Long) {
+        viewModelScope.launch {
+            val song = mediaRepository.getAllAudio().first().firstOrNull { it.id == mediaId }
+                ?: run {
+                    mediaRepository.scanMedia()
+                    mediaRepository.getAllAudio().first().firstOrNull { it.id == mediaId }
+                }
+                ?: return@launch
+            musicController.play(song)
+        }
+    }
 
     val isConfigured: Boolean get() = api.isConfigured
 

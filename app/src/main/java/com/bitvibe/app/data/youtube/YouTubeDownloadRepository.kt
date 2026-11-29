@@ -1,5 +1,6 @@
 package com.bitvibe.app.data.youtube
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaCodec
@@ -45,9 +46,19 @@ sealed interface DownloadStatus {
     data object Preparing : DownloadStatus
     /** [progress] is 0..1, or null while the size is still unknown. */
     data class Downloading(val progress: Float?) : DownloadStatus
-    data class Done(val title: String) : DownloadStatus
+    /** [mediaId] is the song's MediaStore id, used to play it from the library. */
+    data class Done(val mediaId: Long?) : DownloadStatus
     data class Failed(val message: String) : DownloadStatus
 }
+
+/** One download, with what's known about the track (filled in once its info is fetched). */
+data class DownloadEntry(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String?,
+    val status: DownloadStatus
+)
 
 /**
  * Downloads a YouTube / YouTube Music track's audio into Music/BeatVibe so it shows up in the
@@ -72,36 +83,56 @@ class YouTubeDownloadRepository @Inject constructor(
     private val parallel = Semaphore(MAX_PARALLEL)
     private val jobs = mutableMapOf<String, Job>()
 
-    /** Status per YouTube video id. */
-    private val _downloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
-    val downloads: StateFlow<Map<String, DownloadStatus>> = _downloads.asStateFlow()
+    /** Downloads by YouTube video id, oldest first. */
+    private val _downloads = MutableStateFlow<Map<String, DownloadEntry>>(emptyMap())
+    val downloads: StateFlow<Map<String, DownloadEntry>> = _downloads.asStateFlow()
 
     /** Downloads a video by id. Does nothing if it's already queued, running or finished. */
-    fun download(videoId: String) {
-        enqueue(videoId, "https://music.youtube.com/watch?v=$videoId")
+    fun download(videoId: String, title: String? = null, artist: String? = null, thumbnailUrl: String? = null) {
+        enqueue(videoId, "https://music.youtube.com/watch?v=$videoId", title, artist, thumbnailUrl)
     }
 
+    /** True when [text] contains a YouTube / YouTube Music video link. */
+    fun isYouTubeLink(text: String): Boolean = client.extractUrl(text) != null
+
     /**
-     * Starts a download from text shared by another app (e.g. YouTube Music's Share button).
-     * Returns false when the text has no YouTube link.
+     * Starts a download from a pasted link or text shared by another app (e.g. YouTube Music's
+     * Share button). Returns false when the text has no YouTube link.
      */
     fun downloadFromSharedText(text: String): Boolean {
         val url = client.extractUrl(text) ?: return false
         val id = client.videoIdOf(url) ?: return false
-        enqueue(id, url)
+        enqueue(id, url, null, null, null)
         return true
     }
 
+    /** Stops a running download, or removes a finished / failed one from the list. */
     fun cancel(videoId: String) {
         synchronized(jobs) { jobs.remove(videoId) }?.cancel()
         _downloads.update { it - videoId }
     }
 
-    private fun enqueue(videoId: String, url: String) {
+    /** Removes finished and failed downloads from the list (saved songs stay in the library). */
+    fun clearFinished() {
+        _downloads.update { map ->
+            map.filterValues { it.status !is DownloadStatus.Done && it.status !is DownloadStatus.Failed }
+        }
+    }
+
+    private fun enqueue(videoId: String, url: String, title: String?, artist: String?, thumbnailUrl: String?) {
         synchronized(jobs) {
             val current = _downloads.value[videoId]
-            if (current != null && current !is DownloadStatus.Failed) return
-            setStatus(videoId, DownloadStatus.Queued)
+            if (current != null && current.status !is DownloadStatus.Failed) return
+            _downloads.update {
+                // Re-inserted so a retried download moves to the end (newest).
+                (it - videoId) + (videoId to DownloadEntry(
+                    id = videoId,
+                    title = title ?: current?.title ?: "YouTube link",
+                    artist = artist ?: current?.artist ?: "Fetching info…",
+                    thumbnailUrl = thumbnailUrl ?: current?.thumbnailUrl,
+                    status = DownloadStatus.Queued
+                ))
+            }
             val job = scope.launch {
                 parallel.withPermit { run(videoId, url) }
             }
@@ -116,10 +147,19 @@ class YouTubeDownloadRepository @Inject constructor(
         try {
             setStatus(videoId, DownloadStatus.Preparing)
             val audio = client.resolve(url)
-            setStatus(videoId, DownloadStatus.Downloading(null))
+            _downloads.update { map ->
+                val entry = map[videoId] ?: return@update map
+                map + (videoId to entry.copy(
+                    title = audio.track.title,
+                    artist = audio.track.artist,
+                    thumbnailUrl = entry.thumbnailUrl ?: audio.track.thumbnailUrl,
+                    status = DownloadStatus.Downloading(null)
+                ))
+            }
 
             // Download to a temp file first: YouTube serves fragmented (DASH) MP4, which gets
             // rewritten as a regular MP4 on save so MediaStore can read its duration.
+            var saved: Uri? = null
             val temp = File.createTempFile("yt_", ".${audio.extension}", context.cacheDir)
             try {
                 var lastReported = -1
@@ -134,12 +174,12 @@ class YouTubeDownloadRepository @Inject constructor(
                         }
                     }
                 }
-                save(audio, temp)
+                saved = save(audio, temp)
             } finally {
                 temp.delete()
             }
             mediaRepository.scanMedia()
-            setStatus(videoId, DownloadStatus.Done(audio.track.title))
+            setStatus(videoId, DownloadStatus.Done(saved?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -152,7 +192,7 @@ class YouTubeDownloadRepository @Inject constructor(
      * Saves [temp] into Music/BeatVibe, remuxing M4A into a regular MP4. If remuxing fails the
      * original bytes are copied as-is (ExoPlayer still plays them). A failed save leaves no file.
      */
-    private suspend fun save(audio: ResolvedAudio, temp: File) {
+    private suspend fun save(audio: ResolvedAudio, temp: File): Uri? {
         val fileName = safeFileName("${audio.track.title} - ${audio.track.artist}") + "." + audio.extension
         val remux = audio.extension == "m4a"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -182,6 +222,7 @@ class YouTubeDownloadRepository @Inject constructor(
                 resolver.delete(uri, null, null)
                 throw e
             }
+            return uri
         } else {
             @Suppress("DEPRECATION")
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER)
@@ -197,9 +238,9 @@ class YouTubeDownloadRepository @Inject constructor(
                 throw e
             }
             // Make MediaStore pick the file up before the library rescans.
-            suspendCancellableCoroutine { cont ->
-                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(audio.mimeType)) { _, _ ->
-                    if (cont.isActive) cont.resume(Unit)
+            return suspendCancellableCoroutine<Uri?> { cont ->
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(audio.mimeType)) { _, uri ->
+                    if (cont.isActive) cont.resume(uri)
                 }
             }
         }
@@ -254,8 +295,12 @@ class YouTubeDownloadRepository @Inject constructor(
         }
     }
 
+    /** Ignored when the download was cancelled (its entry is gone). */
     private fun setStatus(videoId: String, status: DownloadStatus) {
-        _downloads.update { it + (videoId to status) }
+        _downloads.update { map ->
+            val entry = map[videoId] ?: return@update map
+            map + (videoId to entry.copy(status = status))
+        }
     }
 
     private fun describe(e: Exception): String = when (e) {

@@ -23,8 +23,10 @@ loop don't apply to videos played there.
 
 The download button on each result (and next to the open video) saves the track's audio to
 `Music/BeatVibe` as `.m4a`, where it appears in the library and plays with the full BeatVibe
-player (A-B loop, speed, EQ). You can also download straight from the YouTube or YouTube Music
-app: **Share → Download with BeatVibe**.
+player (A-B loop, speed, EQ). You can also paste a YouTube / YouTube Music link into the
+YouTube tab's search box (this works without an API key), or download straight from the YouTube
+Music app with **Share → Download with BeatVibe**. The tab's **Downloads** list shows progress,
+lets you cancel or retry, and plays finished songs.
 
 - Downloads use [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), not the Data
   API, so they need no key and use no quota. It's unofficial: when YouTube changes its site,
