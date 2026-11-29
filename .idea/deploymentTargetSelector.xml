@@ -4,6 +4,7 @@
     <selectionStates>
       <SelectionState runConfigName="BitVibe">
         <option name="selectionMode" value="DROPDOWN" />
+        <DialogSelection />
       </SelectionState>
     </selectionStates>
   </component>
