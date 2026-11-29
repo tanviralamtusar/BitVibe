@@ -16,8 +16,23 @@ browser when Android asks.
 
 The **YouTube** tab searches YouTube and plays videos in YouTube's official embedded player, with
 favorites and "more from this channel". To follow YouTube's terms the player stays visible, keeps
-YouTube's ads and controls, and stops when you leave the app. Nothing is downloaded, and BeatVibe's
-equalizer, speed and A-B loop don't apply to YouTube videos.
+YouTube's ads and controls, and stops when you leave the app. BeatVibe's equalizer, speed and A-B
+loop don't apply to videos played there.
+
+### Downloading audio
+
+The download button on each result (and next to the open video) saves the track's audio to
+`Music/BeatVibe` as `.m4a`, where it appears in the library and plays with the full BeatVibe
+player (A-B loop, speed, EQ). You can also download straight from the YouTube or YouTube Music
+app: **Share → Download with BeatVibe**.
+
+- Downloads use [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), not the Data
+  API, so they need no key and use no quota. It's unofficial: when YouTube changes its site,
+  downloads can fail until `newpipeExtractor` in `gradle/libs.versions.toml` is bumped.
+- Downloading breaks YouTube's terms of service, and Google Play doesn't accept apps that do it.
+  NewPipeExtractor is GPL-3.0, so a distributed build that includes it is covered by the GPL.
+- Live check of search/resolve/download from a desktop (no device needed):
+  `./gradlew :app:testDebugUnitTest --tests '*YouTubeMusicClientSmokeTest*' -Dbitvibe.liveTests=true`
 
 Search needs a free YouTube Data API key:
 

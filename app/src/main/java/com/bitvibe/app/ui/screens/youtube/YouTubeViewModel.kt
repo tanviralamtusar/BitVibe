@@ -3,7 +3,9 @@ package com.bitvibe.app.ui.screens.youtube
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitvibe.app.data.youtube.YouTubeApi
+import com.bitvibe.app.data.youtube.DownloadStatus
 import com.bitvibe.app.data.youtube.YouTubeApiException
+import com.bitvibe.app.data.youtube.YouTubeDownloadRepository
 import com.bitvibe.app.data.youtube.YouTubeFavoriteDao
 import com.bitvibe.app.data.youtube.YouTubeVideo
 import com.bitvibe.app.data.youtube.toFavorite
@@ -32,8 +34,16 @@ data class YouTubeSearchState(
 class YouTubeViewModel @Inject constructor(
     private val api: YouTubeApi,
     private val favoriteDao: YouTubeFavoriteDao,
-    private val musicController: MusicController
+    private val musicController: MusicController,
+    private val downloads: YouTubeDownloadRepository
 ) : ViewModel() {
+
+    /** Download status per video id (audio saved to Music/BeatVibe). */
+    val downloadStatus: StateFlow<Map<String, DownloadStatus>> = downloads.downloads
+
+    fun download(video: YouTubeVideo) = downloads.download(video.id)
+
+    fun cancelDownload(video: YouTubeVideo) = downloads.cancel(video.id)
 
     val isConfigured: Boolean get() = api.isConfigured
 

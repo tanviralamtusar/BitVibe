@@ -1,5 +1,11 @@
 package com.bitvibe.app.ui.screens.youtube
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.OndemandVideo
@@ -47,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -57,6 +67,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.bitvibe.app.data.youtube.DownloadStatus
 import com.bitvibe.app.data.youtube.YouTubeVideo
 import com.bitvibe.app.ui.player.PillButton
 import com.bitvibe.app.ui.theme.BitVibeCyan
@@ -73,7 +84,8 @@ private enum class YouTubeTab(val label: String) { Results("Results"), Channel("
 /**
  * YouTube search and playback through YouTube's official embedded player. Per YouTube's terms the
  * player stays visible, keeps YouTube's ads and controls, and stops when you leave the app or the
- * tab. Nothing is downloaded and the audio isn't routed through BeatVibe's own player.
+ * tab. The download button saves a track's audio to Music/BeatVibe (via NewPipeExtractor), after
+ * which it plays in BeatVibe's own player like any other song.
  */
 @Composable
 fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
@@ -81,6 +93,8 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val channelVideos by viewModel.channelVideos.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val downloadStatus by viewModel.downloadStatus.collectAsStateWithLifecycle()
+    val onDownload = rememberDownloadAction(viewModel)
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(YouTubeTab.Results) }
     val focusManager = LocalFocusManager.current
@@ -137,6 +151,11 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
                     )
                     Text(video.channelTitle, style = MaterialTheme.typography.bodySmall, color = TextGrey, maxLines = 1)
                 }
+                DownloadButton(
+                    status = downloadStatus[video.id],
+                    onDownload = { onDownload(video) },
+                    onCancel = { viewModel.cancelDownload(video) }
+                )
                 IconButton(onClick = { viewModel.toggleFavorite(video, isFavorite) }) {
                     Icon(
                         if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -227,7 +246,10 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
                 VideoRow(
                     video = video,
                     playing = video.id == selected?.id,
-                    onClick = { viewModel.select(video) }
+                    downloadStatus = downloadStatus[video.id],
+                    onClick = { viewModel.select(video) },
+                    onDownload = { onDownload(video) },
+                    onCancelDownload = { viewModel.cancelDownload(video) }
                 )
             }
             if (tab == YouTubeTab.Results && search.videos.isNotEmpty()) {
@@ -288,7 +310,14 @@ private fun YouTubeEmbed(videoId: String, onPlaying: () -> Unit, modifier: Modif
 }
 
 @Composable
-private fun VideoRow(video: YouTubeVideo, playing: Boolean, onClick: () -> Unit) {
+private fun VideoRow(
+    video: YouTubeVideo,
+    playing: Boolean,
+    downloadStatus: DownloadStatus?,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -319,6 +348,75 @@ private fun VideoRow(video: YouTubeVideo, playing: Boolean, onClick: () -> Unit)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(video.channelTitle, style = MaterialTheme.typography.bodySmall, color = TextGrey, maxLines = 1)
+            if (downloadStatus is DownloadStatus.Failed) {
+                Text(
+                    downloadStatus.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        DownloadButton(status = downloadStatus, onDownload = onDownload, onCancel = onCancelDownload)
+    }
+}
+
+/**
+ * Returns the action for a download tap. Android 9 and older need the storage write permission to
+ * save into Music/; it's requested on the first download (granted silently when read access is).
+ */
+@Composable
+private fun rememberDownloadAction(viewModel: YouTubeViewModel): (YouTubeVideo) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<YouTubeVideo?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pending?.let(viewModel::download)
+        pending = null
+    }
+    return remember(viewModel, launcher) {
+        { video: YouTubeVideo ->
+            val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+            if (needsPermission) {
+                pending = video
+                launcher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                viewModel.download(video)
+            }
+        }
+    }
+}
+
+/** Download → progress (tap to cancel) → saved check; a failed download shows retry. */
+@Composable
+private fun DownloadButton(status: DownloadStatus?, onDownload: () -> Unit, onCancel: () -> Unit) {
+    when (status) {
+        null -> IconButton(onClick = onDownload) {
+            Icon(Icons.Outlined.Download, contentDescription = "Download audio", tint = TextGrey)
+        }
+        is DownloadStatus.Failed -> IconButton(onClick = onDownload) {
+            Icon(Icons.Outlined.ErrorOutline, contentDescription = "Download failed, tap to retry", tint = MaterialTheme.colorScheme.error)
+        }
+        is DownloadStatus.Done -> IconButton(onClick = {}, enabled = false) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Downloaded to your library", tint = BitVibeCyan)
+        }
+        else -> IconButton(onClick = onCancel) {
+            Box(contentAlignment = Alignment.Center) {
+                val progress = (status as? DownloadStatus.Downloading)?.progress
+                if (progress != null) {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        color = BitVibeCyan,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(26.dp)
+                    )
+                } else {
+                    CircularProgressIndicator(color = BitVibeCyan, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                }
+                Icon(Icons.Filled.Close, contentDescription = "Cancel download", tint = TextGrey, modifier = Modifier.size(14.dp))
+            }
         }
     }
 }
