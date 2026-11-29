@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.library
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -105,7 +106,6 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         // ── Header ──────────────────────────────────────
         Row(
@@ -166,7 +166,7 @@ fun LibraryScreen(
 
         // ── Content ─────────────────────────────────────
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)
         ) {
             if (selectedFilter == FILTER_PLAYLISTS) {
                 // Add New Playlist button

@@ -5,24 +5,30 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +55,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,8 +76,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -81,22 +91,55 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.domain.player.MusicController
-import com.bitvibe.app.ui.theme.BitVibeCyan
-import com.bitvibe.app.ui.theme.TextGrey
-import com.bitvibe.app.ui.theme.TextMuted
+import com.bitvibe.app.ui.glass.AmbientBackground
+import com.bitvibe.app.ui.glass.GlassIconButton
+import com.bitvibe.app.ui.glass.glass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private val Secondary = Color.White.copy(alpha = 0.66f)
+
+/** The playing song's cover colour (animated between songs), or the app accent when there is none. */
+@Composable
+fun rememberSongAccent(song: AudioFile?, viewModel: PlayerViewModel): Color {
+    val fallback = MaterialTheme.colorScheme.primary
+    val art by produceState<Int?>(initialValue = null, song?.id) {
+        value = song?.let { viewModel.accentColor(it) }
+    }
+    val target = art?.let { Color(it) } ?: fallback
+    val animated by androidx.compose.animation.animateColorAsState(target, tween(600), label = "songAccent")
+    return animated
+}
+
 /**
- * Full-screen player, laid out like Poweramp: a big swipeable cover tinted into the background,
- * track info, a wave seek bar, transport controls and a compact action row. BeatVibe's practice
- * tools (A-B loop, speed, equalizer) open in a bottom sheet instead of crowding the screen.
+ * Full-screen player: the cover floats over a blurred, colour-lit copy of itself, and the controls
+ * sit on one glass deck. Swipe down anywhere (or tap the chevron / back) to close it.
+ * BeatVibe's practice tools are one tap away on labelled glass buttons that show their state.
  */
 @Composable
 fun PlayerScreen(
     musicController: MusicController,
     onCollapse: () -> Unit,
     viewModel: PlayerViewModel = hiltViewModel()
+) {
+    val song by musicController.currentSong.collectAsStateWithLifecycle()
+    val accent = rememberSongAccent(song, viewModel)
+    val levels by produceState<FloatArray?>(initialValue = null, song?.id) {
+        value = null
+        value = song?.let { viewModel.waveform(it) }
+    }
+    PlayerContent(musicController = musicController, accent = accent, levels = levels, onCollapse = onCollapse)
+}
+
+@Composable
+fun PlayerContent(
+    musicController: MusicController,
+    accent: Color,
+    levels: FloatArray?,
+    onCollapse: () -> Unit,
+    animatedBackdrop: Boolean = true,
 ) {
     val song by musicController.currentSong.collectAsStateWithLifecycle()
     val isPlaying by musicController.isPlaying.collectAsStateWithLifecycle()
@@ -114,105 +157,127 @@ fun PlayerScreen(
     var openTool by remember { mutableStateOf<PlayerTool?>(null) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
 
-    // Per-song visuals: accent colour from the cover and the wave seek levels.
-    val currentId = song?.id
-    val artAccent by produceState<Int?>(initialValue = null, currentId) {
-        value = song?.let { viewModel.accentColor(it) }
-    }
-    val accent by animateColorAsState(
-        targetValue = artAccent?.let { Color(it) } ?: BitVibeCyan,
-        animationSpec = tween(600),
-        label = "accent"
-    )
-    val levels by produceState<FloatArray?>(initialValue = null, currentId) {
-        value = null
-        value = song?.let { viewModel.waveform(it) }
-    }
+    val haze = remember { HazeState() }
+    val dragY = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .graphicsLayer {
+                translationY = dragY.value
+                val pull = (dragY.value / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                scaleX = 1f - pull * 0.08f
+                scaleY = 1f - pull * 0.08f
+                shape = RoundedCornerShape((pull * 160).dp)
+                clip = pull > 0f
+            }
+            .pointerInput(Unit) {
+                // Swipe down to close, like an iOS card.
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (dragY.value > 140.dp.toPx()) onCollapse() else dragY.animateTo(0f, spring())
+                        }
+                    },
+                    onDragCancel = { scope.launch { dragY.animateTo(0f, spring()) } }
+                ) { change, amount ->
+                    change.consume()
+                    scope.launch { dragY.snapTo((dragY.value + amount).coerceAtLeast(0f)) }
+                }
+            }
     ) {
-        // ── Backdrop: blurred cover fading into the background. Blur needs Android 12+;
-        // older versions get just the accent gradient rather than a sharp, busy copy of the cover.
-        song?.albumArtUri?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }?.let { art ->
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+        // ── Backdrop (what the glass deck blurs) ──
+        Box(modifier = Modifier.fillMaxSize().hazeSource(haze)) {
+            AmbientBackground(accent = accent, animated = animatedBackdrop, modifier = Modifier.fillMaxSize())
+            // A huge blurred copy of the cover fills the screen with its colours (needs Android 12+).
+            song?.albumArtUri?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }?.let { art ->
+                AsyncImage(
+                    model = art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blur(90.dp)
+                        .graphicsLayer { alpha = 0.55f }
+                )
+            }
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.65f)
-                    .blur(60.dp)
-                    .graphicsLayer { alpha = 0.45f }
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.10f),
+                            0.55f to Color.Black.copy(alpha = 0.18f),
+                            1f to Color.Black.copy(alpha = 0.55f)
+                        )
+                    )
             )
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to accent.copy(alpha = 0.22f),
-                        0.5f to MaterialTheme.colorScheme.background.copy(alpha = 0.8f),
-                        1f to MaterialTheme.colorScheme.background
-                    )
-                )
-        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Grab handle: shows the card can be swiped down.
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .size(width = 40.dp, height = 5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+
             // ── Top bar ─────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Collapse player",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                GlassIconButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Close player",
+                    onClick = onCollapse,
+                    state = haze,
+                    iconSize = 28.dp
+                )
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "NOW PLAYING",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextGrey,
-                        letterSpacing = 1.5.sp
+                        "Now Playing",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
                     )
                     if (queueSize > 1) {
                         Text(
-                            "${queueIndex + 1} / $queueSize",
+                            "${queueIndex + 1} of $queueSize",
                             style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold
+                            color = Secondary
                         )
                     }
                 }
-                IconButton(onClick = { song?.let { shareSong(context, it) } }, enabled = song != null) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share", tint = TextGrey)
-                }
+                GlassIconButton(
+                    icon = Icons.Filled.Share,
+                    contentDescription = "Share song",
+                    onClick = { song?.let { shareSong(context, it) } },
+                    state = haze,
+                    enabled = song != null,
+                    iconSize = 20.dp
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // ── Cover: swipe for previous/next, double-tap to play/pause ──
             CoverArt(
                 song = song,
                 accent = accent,
+                isPlaying = isPlaying,
                 onNext = { musicController.skipToNext() },
                 onPrevious = { musicController.skipToPrevious() },
                 onTogglePlay = { musicController.togglePlayPause() },
@@ -221,109 +286,118 @@ fun PlayerScreen(
                     .fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // ── Track info ──────────────────────────────
-            TrackInfo(song = song, speed = speed, loopMode = loopMode, accent = accent)
+            // ── Glass deck: info, seek, transport ──
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(RoundedCornerShape(30.dp), haze)
+                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TrackInfo(song = song, speed = speed, loopMode = loopMode, accent = accent, modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    GlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = "Add to playlist",
+                        onClick = { showAddToPlaylist = true },
+                        state = haze,
+                        enabled = song != null,
+                        size = 42.dp,
+                        iconSize = 22.dp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                WaveSeekBar(
+                    levels = levels,
+                    positionMs = position,
+                    durationMs = song?.duration ?: 0L,
+                    loopStartMs = loopStart,
+                    loopEndMs = loopEnd,
+                    loopActive = loopMode,
+                    accent = accent,
+                    enabled = song != null,
+                    onSeek = { musicController.seekTo(it) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ToggleIcon(
+                        icon = Icons.Filled.Shuffle,
+                        label = "Shuffle",
+                        on = shuffleEnabled,
+                        accent = accent,
+                        onClick = { musicController.toggleShuffleMode() }
+                    )
+                    TransportButton(Icons.Filled.SkipPrevious, "Previous song") { musicController.skipToPrevious() }
+                    PlayButton(isPlaying = isPlaying) { musicController.togglePlayPause() }
+                    TransportButton(Icons.Filled.SkipNext, "Next song") { musicController.skipToNext() }
+                    ToggleIcon(
+                        icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        label = when (repeatMode) {
+                            Player.REPEAT_MODE_ONE -> "Repeat one"
+                            Player.REPEAT_MODE_ALL -> "Repeat all"
+                            else -> "Repeat"
+                        },
+                        on = repeatMode != Player.REPEAT_MODE_OFF,
+                        accent = accent,
+                        onClick = { musicController.toggleRepeatMode() }
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // ── Wave seek bar ───────────────────────────
-            WaveSeekBar(
-                levels = levels,
-                positionMs = position,
-                durationMs = song?.duration ?: 0L,
-                loopStartMs = loopStart,
-                loopEndMs = loopEnd,
-                loopActive = loopMode,
-                accent = accent,
-                enabled = song != null,
-                onSeek = { musicController.seekTo(it) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // ── Transport ───────────────────────────────
+            // ── Practice tools: labelled, showing their current state ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconButton(onClick = { musicController.toggleShuffleMode() }) {
-                    Icon(
-                        Icons.Filled.Shuffle,
-                        contentDescription = if (shuffleEnabled) "Shuffle on" else "Shuffle off",
-                        tint = if (shuffleEnabled) accent else TextGrey
-                    )
+                val loopStatus = when {
+                    loopStart != null && loopEnd != null ->
+                        "${formatTime(loopStart!!)}–${formatTime(loopEnd!!)}" + if (loopMode) "" else " · off"
+                    loopStart != null -> "A set · tap B"
+                    else -> "Off"
                 }
-                IconButton(onClick = { musicController.skipToPrevious() }, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(40.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .shadow(12.dp, CircleShape, ambientColor = accent, spotColor = accent)
-                        .clip(CircleShape)
-                        .background(accent)
-                        .clickable { musicController.togglePlayPause() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
-                        modifier = Modifier.size(40.dp)
-                    )
-                }
-                IconButton(onClick = { musicController.skipToNext() }, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(40.dp))
-                }
-                IconButton(onClick = { musicController.toggleRepeatMode() }) {
-                    Icon(
-                        if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = when (repeatMode) {
-                            Player.REPEAT_MODE_ONE -> "Repeat one"
-                            Player.REPEAT_MODE_ALL -> "Repeat all"
-                            else -> "Repeat off"
-                        },
-                        tint = if (repeatMode != Player.REPEAT_MODE_OFF) accent else TextGrey
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // ── Action row ──────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                ActionButton(Icons.Filled.GraphicEq, "EQ", active = false, accent = accent) {
-                    openTool = PlayerTool.Equalizer
-                }
-                ActionButton(
-                    Icons.Filled.Loop,
-                    "A-B",
-                    active = loopMode || loopStart != null,
-                    accent = accent
+                ToolButton(
+                    icon = Icons.Filled.Loop,
+                    title = "A-B Loop",
+                    status = loopStatus,
+                    active = loopMode,
+                    accent = accent,
+                    haze = haze,
+                    modifier = Modifier.weight(1f)
                 ) { openTool = PlayerTool.Loop }
-                ActionButton(
-                    Icons.Filled.Speed,
-                    if (speed == 1f) "Speed" else "%.2fx".format(speed),
+                ToolButton(
+                    icon = Icons.Filled.Speed,
+                    title = "Speed",
+                    status = if (speed == 1f) "Normal" else "%.2f×".format(speed),
                     active = speed != 1f,
-                    accent = accent
+                    accent = accent,
+                    haze = haze,
+                    modifier = Modifier.weight(1f)
                 ) { openTool = PlayerTool.Speed }
-                ActionButton(
-                    Icons.AutoMirrored.Filled.PlaylistAdd,
-                    "Add",
+                ToolButton(
+                    icon = Icons.Filled.GraphicEq,
+                    title = "Equalizer",
+                    status = "Adjust sound",
                     active = false,
                     accent = accent,
-                    enabled = song != null
-                ) { showAddToPlaylist = true }
+                    haze = haze,
+                    modifier = Modifier.weight(1f)
+                ) { openTool = PlayerTool.Equalizer }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 
@@ -347,6 +421,7 @@ fun PlayerScreen(
 private fun CoverArt(
     song: AudioFile?,
     accent: Color,
+    isPlaying: Boolean,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -354,6 +429,13 @@ private fun CoverArt(
 ) {
     val offsetX = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // The cover sits back a little while paused and springs forward when playback starts.
+    val scale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.86f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f),
+        label = "coverScale"
+    )
+    val shape = RoundedCornerShape(26.dp)
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
@@ -361,13 +443,17 @@ private fun CoverArt(
                 // Square, as large as the free space allows (height-limited on short screens).
                 .aspectRatio(1f, matchHeightConstraintsFirst = true)
                 .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
                     translationX = offsetX.value
                     rotationZ = offsetX.value / 80f
                     alpha = 1f - (abs(offsetX.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.6f)
                 }
-                .shadow(24.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface)
+                .shadow(if (isPlaying) 36.dp else 18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                // Opaque, so the shadow never shows through the placeholder.
+                .background(Color(0xFF1C1C22))
+                .semantics { contentDescription = "Album cover. Swipe left or right to change song, double-tap to play or pause" }
                 .pointerInput(song?.id) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -400,17 +486,22 @@ private fun CoverArt(
                 },
             contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.55f), accent.copy(alpha = 0.12f))))
+            )
             Icon(
                 Icons.Filled.MusicNote,
                 contentDescription = null,
-                tint = accent.copy(alpha = 0.45f),
+                tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(96.dp)
             )
             Crossfade(targetState = song?.albumArtUri, label = "cover") { art ->
                 if (art != null) {
                     AsyncImage(
                         model = art,
-                        contentDescription = song?.title,
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -422,30 +513,29 @@ private fun CoverArt(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackInfo(song: AudioFile?, speed: Float, loopMode: Boolean, accent: Color) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+private fun TrackInfo(song: AudioFile?, speed: Float, loopMode: Boolean, accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
         Text(
             text = song?.title ?: "Nothing playing",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
             color = Color.White,
             maxLines = 1,
             // Long titles scroll instead of being cut off.
             modifier = Modifier.basicMarquee()
         )
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = song?.let { listOf(it.artist, it.album).filter { s -> s.isNotBlank() }.joinToString(" · ") }
                 ?: "Pick a song from your library",
             style = MaterialTheme.typography.bodyMedium,
-            color = TextGrey,
+            color = Secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        // Format / status line, like Poweramp's info row.
         val tags = buildList {
             song?.path?.substringAfterLast('.', "")?.takeIf { it.isNotBlank() && it.length <= 5 }?.let { add(it.uppercase()) }
-            if (speed != 1f) add("%.2fx".format(speed))
+            if (speed != 1f) add("%.2f×".format(speed))
             if (loopMode) add("A-B LOOP")
         }
         if (tags.isNotEmpty()) {
@@ -455,11 +545,12 @@ private fun TrackInfo(song: AudioFile?, speed: Float, loopMode: Boolean, accent:
                     Text(
                         tag,
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.9f),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -468,30 +559,106 @@ private fun TrackInfo(song: AudioFile?, speed: Float, loopMode: Boolean, accent:
 }
 
 @Composable
-private fun ActionButton(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    accent: Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    val tint = when {
-        !enabled -> TextMuted
-        active -> accent
-        else -> TextGrey
+private fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.6f)) },
+            label = "play"
+        ) { playing ->
+            Icon(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (playing) "Pause" else "Play",
+                tint = Color(0xFF111114),
+                modifier = Modifier.size(40.dp)
+            )
+        }
     }
+}
+
+@Composable
+private fun TransportButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(60.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(42.dp))
+    }
+}
+
+/** Shuffle / repeat: tinted with a dot underneath when on, so the state reads without colour alone. */
+@Composable
+private fun ToggleIcon(icon: ImageVector, label: String, on: Boolean, accent: Color, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .width(56.dp)
+            .size(48.dp)
+            .clip(CircleShape)
+            .semantics { stateDescription = if (on) "On" else "Off" }
+            .clickable(role = Role.Switch, onClick = onClick),
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        Icon(icon, contentDescription = label, tint = if (on) accent else Secondary, modifier = Modifier.size(24.dp))
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (on) accent else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun ToolButton(
+    icon: ImageVector,
+    title: String,
+    status: String,
+    active: Boolean,
+    accent: Color,
+    haze: HazeState,
+    modifier: Modifier = Modifier,
+    height: Dp = 62.dp,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .height(height)
+            .glass(RoundedCornerShape(20.dp), haze, tint = if (active) accent.copy(alpha = 0.32f) else Color(0xFF14141A).copy(alpha = 0.42f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = if (active) Color.White else accent, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                status,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) Color.White.copy(alpha = 0.9f) else Secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

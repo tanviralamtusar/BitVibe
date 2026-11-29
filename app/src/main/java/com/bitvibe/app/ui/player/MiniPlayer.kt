@@ -1,8 +1,22 @@
 package com.bitvibe.app.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,8 +25,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,120 +32,138 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.bitvibe.app.domain.player.MusicController
-import com.bitvibe.app.ui.theme.BitVibeCyan
-import com.bitvibe.app.ui.theme.TextGrey
+import com.bitvibe.app.ui.glass.glass
 
+/**
+ * Floating glass "now playing" capsule above the tab bar. Tap it (or swipe it up) to open the
+ * full player; play/pause and next work without opening it. The progress runs along its bottom edge.
+ */
 @Composable
 fun MiniPlayer(
     musicController: MusicController,
-    onExpand: () -> Unit
+    onExpand: () -> Unit,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
 ) {
     val currentSong by musicController.currentSong.collectAsStateWithLifecycle()
     val isPlaying by musicController.isPlaying.collectAsStateWithLifecycle()
     val position by musicController.currentPosition.collectAsStateWithLifecycle()
 
-    if (currentSong == null) return
+    val song = currentSong ?: return
+    val shape = RoundedCornerShape(24.dp)
+    val progress = (position.toFloat() / song.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
 
-    Column(
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .height(64.dp)
+            .glass(shape)
+            .drawWithContent {
+                drawContent()
+                // Progress hairline along the bottom, inset to follow the rounded corners.
+                val y = size.height - 2.dp.toPx()
+                val start = 22.dp.toPx()
+                val end = size.width - 22.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.12f), Offset(start, y), Offset(end, y), 2.5.dp.toPx(), StrokeCap.Round)
+                drawLine(accent, Offset(start, y), Offset(start + (end - start) * progress, y), 2.5.dp.toPx(), StrokeCap.Round)
+            }
+            .semantics { onClick(label = "Open player") { onExpand(); true } }
             .clickable(onClick = onExpand)
-    ) {
-        // Progress bar at top
-        val duration = (currentSong?.duration ?: 1L).coerceAtLeast(1L)
-        LinearProgressIndicator(
-            progress = { (position.toFloat() / duration).coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-            color = BitVibeCyan,
-            trackColor = Color.White.copy(alpha = 0.1f)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Album art thumbnail
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                // Placeholder underneath; covered when the album art loads.
-                Icon(
-                    Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = TextGrey,
-                    modifier = Modifier.size(20.dp)
-                )
-                if (currentSong?.albumArtUri != null) {
-                    AsyncImage(
-                        model = currentSong?.albumArtUri,
-                        contentDescription = currentSong?.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (dragged < -24.dp.toPx()) onExpand() }
+                ) { change, amount ->
+                    change.consume()
+                    dragged += amount
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Song info
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = currentSong?.title ?: "",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = currentSong?.artist ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextGrey,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            .padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(22.dp))
+            if (song.albumArtUri != null) {
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
                 )
             }
+        }
 
-            // Play/Pause
-            IconButton(
-                onClick = { musicController.togglePlayPause() },
-                modifier = Modifier.size(40.dp)
-            ) {
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.65f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // 48dp touch targets for the two inline controls.
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = { musicController.togglePlayPause() }),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "miniPlay"
+            ) { playing ->
                 Icon(
-                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playing) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
-
-            // Skip next
-            IconButton(
-                onClick = { musicController.skipToNext() },
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    Icons.Filled.SkipNext,
-                    contentDescription = "Next",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+        }
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = { musicController.skipToNext() }),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next song", tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.home
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -82,9 +83,8 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 24.dp)
+            .fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)
     ) {
         // ── Welcome Header ──────────────────────────────
         item {

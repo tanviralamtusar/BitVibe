@@ -5,9 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.bitvibe.app.ui.navigation.tabFor
+import com.bitvibe.app.ui.player.PlayerScreen
+import com.bitvibe.app.ui.player.PlayerViewModel
+import com.bitvibe.app.ui.player.rememberSongAccent
+import com.bitvibe.app.ui.shell.AppShell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,30 +83,29 @@ class MainActivity : ComponentActivity() {
 fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
     val navController = rememberNavController()
     var showPlayerScreen by rememberSaveable { mutableStateOf(false) }
+    val playerViewModel: PlayerViewModel = hiltViewModel()
+    val song by musicController.currentSong.collectAsStateWithLifecycle()
+    val accent = rememberSongAccent(song, playerViewModel)
+    val entry by navController.currentBackStackEntryAsState()
 
-    if (showPlayerScreen) {
-        // System back collapses the full player instead of leaving the app.
-        BackHandler { showPlayerScreen = false }
-        com.bitvibe.app.ui.player.PlayerScreen(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppShell(
             musicController = musicController,
-            onCollapse = { showPlayerScreen = false }
-        )
-    } else {
-        Scaffold(
-            bottomBar = {
-                Column {
-                    com.bitvibe.app.ui.player.MiniPlayer(
-                        musicController = musicController,
-                        onExpand = { showPlayerScreen = true }
-                    )
-                    com.bitvibe.app.ui.navigation.BottomNavigationBar(navController = navController)
+            accent = accent,
+            selectedTab = tabFor(entry?.destination?.route),
+            onSelectTab = { screen ->
+                navController.navigate(screen.route) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
                 }
-            }
-        ) { innerPadding ->
+            },
+            onExpandPlayer = { showPlayerScreen = true }
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier.fillMaxSize()
             ) {
                 composable(Screen.Home.route) {
                     com.bitvibe.app.ui.screens.home.HomeScreen(
@@ -119,9 +130,9 @@ fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
                 composable(
                     route = Screen.PlaylistDetail.route,
                     arguments = listOf(navArgument(Screen.PlaylistDetail.ARG_ID) { type = NavType.LongType })
-                ) { entry ->
+                ) { navEntry ->
                     com.bitvibe.app.ui.screens.playlists.PlaylistDetailScreen(
-                        playlistId = entry.arguments?.getLong(Screen.PlaylistDetail.ARG_ID) ?: 0L,
+                        playlistId = navEntry.arguments?.getLong(Screen.PlaylistDetail.ARG_ID) ?: 0L,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -129,6 +140,21 @@ fun MainApp(musicController: com.bitvibe.app.domain.player.MusicController) {
                     com.bitvibe.app.ui.screens.settings.SettingsScreen()
                 }
             }
+        }
+
+        // The full player slides up over the shell like a card and is swiped (or backed) away.
+        AnimatedVisibility(
+            visible = showPlayerScreen && song != null,
+            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = 380f)) { it } + fadeIn(),
+            exit = slideOutVertically(spring(dampingRatio = 1f, stiffness = 500f)) { it } + fadeOut()
+        ) {
+            // System back collapses the full player instead of leaving the app.
+            BackHandler { showPlayerScreen = false }
+            PlayerScreen(
+                musicController = musicController,
+                onCollapse = { showPlayerScreen = false },
+                viewModel = playerViewModel
+            )
         }
     }
 }

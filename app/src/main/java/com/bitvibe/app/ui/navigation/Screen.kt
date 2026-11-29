@@ -5,7 +5,8 @@ import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -20,7 +21,7 @@ sealed class Screen(
     object Home : Screen("home", "Home", Icons.Outlined.Home, Icons.Filled.Home)
     object Explore : Screen("explore", "Explore", Icons.Outlined.Search, Icons.Filled.Search)
     object YouTube : Screen("youtube", "YouTube", Icons.Outlined.OndemandVideo, Icons.Filled.OndemandVideo)
-    object Library : Screen("library", "Library", Icons.Outlined.FolderOpen, Icons.Outlined.FolderOpen)
+    object Library : Screen("library", "Library", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic)
 
     // ── Non-tab routes ────────────────────────────────
     object Settings : Screen("settings", "Settings", Icons.Outlined.Home, Icons.Filled.Home)

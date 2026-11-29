@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.settings
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -39,9 +40,8 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp)
+            .padding(top = 8.dp, bottom = LocalBottomBarInset.current)
     ) {
         // Header
         Row(

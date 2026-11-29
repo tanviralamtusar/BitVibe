@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.explore
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,7 +50,6 @@ fun ExploreScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         // ── Header ──────────────────────────────────────
         Row(
@@ -112,7 +112,7 @@ fun ExploreScreen(
 
         // ── Results ─────────────────────────────────────
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)
         ) {
             item {
                 Row(

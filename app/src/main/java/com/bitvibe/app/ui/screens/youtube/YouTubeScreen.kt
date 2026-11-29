@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.youtube
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -117,7 +118,6 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         // ── Header ──────────────────────────────────
         Row(
@@ -265,7 +265,7 @@ fun YouTubeScreen(viewModel: YouTubeViewModel = hiltViewModel()) {
             YouTubeTab.Downloads -> emptyList()
         }
         LazyColumn(
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + LocalBottomBarInset.current),
             modifier = Modifier.weight(1f)
         ) {
             if (tab == YouTubeTab.Downloads) {

@@ -48,6 +48,9 @@ android {
         // NewPipeExtractor uses java.time / java.nio APIs that are missing below API 26
         isCoreLibraryDesugaringEnabled = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -103,6 +106,9 @@ dependencies {
     // DataStore
     implementation(libs.androidx.datastore.preferences)
 
+    // Glass blur
+    implementation(libs.haze)
+
     // Coil (Image Loading)
     implementation(libs.coil.compose)
 
@@ -115,6 +121,11 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -123,4 +134,4 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-tasks.withType<Test> { systemProperty("bitvibe.liveTests", System.getProperty("bitvibe.liveTests") ?: "false"); testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+tasks.withType<Test> { systemProperty("bitvibe.liveTests", System.getProperty("bitvibe.liveTests") ?: "false"); systemProperty("roborazzi.test.record", "true"); systemProperty("robolectric.pixelCopyRenderMode", "hardware"); testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }

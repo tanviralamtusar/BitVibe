@@ -1,5 +1,6 @@
 package com.bitvibe.app.ui.screens.playlists
 
+import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,7 +48,6 @@ fun PlaylistDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         // ── Header ──────────────────────────────────────
         Row(
@@ -109,7 +109,7 @@ fun PlaylistDetailScreen(
                 Text("Play all")
             }
 
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)) {
                 items(queue, key = { it.id }) { audio ->
                     Row(
                         modifier = Modifier
