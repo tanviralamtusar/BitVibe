@@ -139,8 +139,20 @@ class UpdateManager @Inject constructor(
 
     internal fun onInstallFailed(message: String) {
         Log.w(TAG, "Install failed: $message")
-        _state.value = UpdateState.Failed("Couldn't install the update: $message")
+        _state.value = UpdateState.Failed(
+            if (isSignatureMismatch(message)) {
+                // Android never installs an update signed with a different key; only a reinstall helps.
+                "This update is signed with a different key than the BeatVibe on your phone, so Android " +
+                    "won't install it over this version. Uninstall BeatVibe, then install the latest APK " +
+                    "from GitHub Releases. Updates will work normally after that."
+            } else {
+                "Couldn't install the update: $message"
+            }
+        )
     }
+
+    private fun isSignatureMismatch(message: String): Boolean =
+        message.contains("UPDATE_INCOMPATIBLE") || message.contains("signatures do not match", ignoreCase = true)
 
     /** The user backed out of Android's install confirmation: offer the update again. */
     internal fun onInstallAborted(update: AvailableUpdate) {

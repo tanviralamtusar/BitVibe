@@ -80,7 +80,8 @@ release must be signed with the same keystore, otherwise Android refuses the upd
 from the Actions tab). It:
 
 1. runs the unit tests and `assembleRelease`, with the workflow run number as `versionCode`;
-2. signs the APK with your keystore if the secrets exist, otherwise with a throwaway key;
+2. signs the APK with your keystore. Builds of `main` fail without the secrets (a release signed with
+   another key can't be installed as an update); pull request builds fall back to a throwaway key;
 3. uploads it as an artifact and publishes it as the **latest GitHub Release**, tagged
    `android-v<version>-b<build>` (e.g. `android-v1.0-b7`), with the commits since the previous
    release as notes.
