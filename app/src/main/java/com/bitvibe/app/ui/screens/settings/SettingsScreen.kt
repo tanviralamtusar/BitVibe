@@ -320,7 +320,7 @@ private fun EqualizerDialog(onDismiss: () -> Unit) {
         },
         text = {
             Text(
-                "Open the player and enable Pro Mode to access the equalizer.",
+                "Open the player and tap Equalizer, next to Speed.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextGrey
             )

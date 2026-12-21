@@ -6,14 +6,12 @@ import android.provider.MediaStore
 import android.util.Log
 import com.bitvibe.app.data.art.AlbumArt
 import com.bitvibe.app.data.model.AudioFile
-import com.bitvibe.app.data.model.Folder
 import com.bitvibe.app.domain.repository.MediaRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -23,17 +21,8 @@ class MediaRepositoryImpl @Inject constructor(
 ) : MediaRepository {
 
     private val _audioFiles = MutableStateFlow<List<AudioFile>>(emptyList())
-    private val _folders = MutableStateFlow<List<Folder>>(emptyList())
 
     override fun getAllAudio(): Flow<List<AudioFile>> = _audioFiles.asStateFlow()
-
-    override fun getAudioByFolder(folderPath: String): Flow<List<AudioFile>> {
-        return _audioFiles.map { list ->
-            list.filter { File(it.path).parent == folderPath }
-        }
-    }
-
-    override fun getAllFolders(): Flow<List<Folder>> = _folders.asStateFlow()
 
     @Volatile
     private var hasScanned = false
@@ -44,7 +33,6 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun scanMedia() = withContext(Dispatchers.IO) {
         val audioList = mutableListOf<AudioFile>()
-        val folderMap = mutableMapOf<String, Int>()
 
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -108,26 +96,13 @@ class MediaRepositoryImpl @Inject constructor(
                         contentUri = contentUri
                     )
                     audioList.add(audioFile)
-
-                    // Folder logic
-                    val parentFile = path.takeIf { it.isNotEmpty() }?.let { File(it).parentFile }
-                    if (parentFile != null) {
-                        val folderPath = parentFile.absolutePath
-                        val currentCount = folderMap.getOrDefault(folderPath, 0)
-                        folderMap[folderPath] = currentCount + 1
-                    }
                 }
             }
         } catch (e: Exception) {
             Log.e("MediaRepository", "Error scanning media", e)
         }
 
-        val folders = folderMap.map { (path, count) ->
-            Folder(name = File(path).name, path = path, songCount = count)
-        }
-
         _audioFiles.value = audioList
-        _folders.value = folders.sortedBy { it.name.lowercase() }
         hasScanned = true
     }
 
