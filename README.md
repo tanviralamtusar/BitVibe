@@ -105,8 +105,9 @@ base64 -w0 beatvibe-release.jks   # paste the output into ANDROID_KEYSTORE_BASE6
 Keep `beatvibe-release.jks` and its passwords backed up outside the repo. If you lose them, you can
 never publish an update to the same app.
 
-**Versions.** Bump `versionName` in `app/build.gradle.kts` for a new user-visible version; the build
-number goes up on its own.
+**Versions.** `versionName` in `app/build.gradle.kts` follows `MAJOR.MINOR.PATCH`: a major feature
+update bumps MAJOR (1.0.0 → 2.0.0), a new minor feature bumps MINOR (1.0.0 → 1.1.0), a bug fix bumps
+PATCH (1.0.0 → 1.0.1). See `.agents/rules/git-rules.md` → Versioning. The build number goes up on its own.
 
 ### Local
 
