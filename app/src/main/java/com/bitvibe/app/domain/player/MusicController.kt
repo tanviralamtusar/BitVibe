@@ -13,7 +13,6 @@ interface MusicController {
      */
     fun play(audioFile: AudioFile, queue: List<AudioFile> = listOf(audioFile))
     fun pause()
-    fun resume()
     fun stop()
     fun togglePlayPause()
 
@@ -51,9 +50,6 @@ interface MusicController {
     // Equalizer
     val equalizerBands: StateFlow<List<EqBand>>
     fun setBandLevel(bandId: Int, level: Int)
-
-    // Visualizer
-    val waveform: StateFlow<ByteArray>
 }
 
 data class EqBand(

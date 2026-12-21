@@ -24,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -83,7 +82,6 @@ class MusicControllerImpl @Inject constructor(
                     if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
                         Log.d("MusicController", "Initializing EQ from ExoPlayer with session: $sessionId")
                         initEqualizer(sessionId)
-                        initVisualizer(sessionId)
                         equalizerInitialized = true
                     }
                 }
@@ -137,7 +135,6 @@ class MusicControllerImpl @Inject constructor(
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId != 0) {
                     initEqualizer(audioSessionId)
-                    initVisualizer(audioSessionId)
                     equalizerInitialized = true
                 }
             }
@@ -155,7 +152,6 @@ class MusicControllerImpl @Inject constructor(
         if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0 && !equalizerInitialized) {
             Log.d("MusicController", "Initializing EQ from setupController with session: $sessionId")
             initEqualizer(sessionId)
-            initVisualizer(sessionId)
             equalizerInitialized = true
         }
 
@@ -244,10 +240,6 @@ class MusicControllerImpl @Inject constructor(
 
     override fun pause() {
         mediaController?.pause()
-    }
-
-    override fun resume() {
-        mediaController?.play()
     }
 
     override fun stop() {
@@ -571,65 +563,6 @@ class MusicControllerImpl @Inject constructor(
             updateEqualizerBands() // Refresh state
         } catch (e: Exception) {
             Log.e("MusicController", "Error setting band", e)
-        }
-    }
-    // Visualizer
-    private var visualizer: android.media.audiofx.Visualizer? = null
-    private val _waveform = MutableStateFlow<ByteArray>(ByteArray(0))
-    override val waveform: StateFlow<ByteArray> = _waveform.asStateFlow()
-
-    private fun initVisualizer(audioSessionId: Int) {
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
-
-        try {
-            visualizer?.release()
-            visualizer = android.media.audiofx.Visualizer(audioSessionId).apply {
-                captureSize = android.media.audiofx.Visualizer.getCaptureSizeRange()[1] // Max size
-                setDataCaptureListener(
-                    object : android.media.audiofx.Visualizer.OnDataCaptureListener {
-                        override fun onWaveFormDataCapture(
-                            visualizer: android.media.audiofx.Visualizer?,
-                            waveform: ByteArray?,
-                            samplingRate: Int
-                        ) {
-                            if (waveform != null) {
-                                _waveform.value = waveform
-                            }
-                        }
-
-                        override fun onFftDataCapture(
-                            visualizer: android.media.audiofx.Visualizer?,
-                            fft: ByteArray?,
-                            samplingRate: Int
-                        ) {
-                            // Not using FFT for now, just Waveform
-                        }
-                    },
-                    android.media.audiofx.Visualizer.getMaxCaptureRate() / 2,
-                    true, // Waveform
-                    false // FFT
-                )
-                enabled = true
-            }
-        } catch (e: Exception) {
-            Log.e("MusicController", "Error initializing visualizer", e)
-        }
-    }
-    
-    // Lifecycle cleanup for audio effects
-    fun release() {
-        try {
-            equalizer?.release()
-            equalizer = null
-            visualizer?.release()
-            visualizer = null
-            mediaControllerFuture?.let {
-                MediaController.releaseFuture(it)
-            }
-            mediaController = null
-            Log.d("MusicController", "Released audio effects and controller")
-        } catch (e: Exception) {
-            Log.e("MusicController", "Error releasing resources", e)
         }
     }
 

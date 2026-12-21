@@ -1,6 +1,5 @@
 package com.bitvibe.app.ui.theme
 
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // ── Primary Accent ────────────────────────────────────────────
@@ -21,13 +20,3 @@ val TextMuted = Color(0xFF727272)
 
 // ── Utility ───────────────────────────────────────────────────
 val DividerColor = Color(0xFF2A2A2A)
-val OverlayBlack = Color(0x99000000)
-
-// ── Gradient Brushes ──────────────────────────────────────────
-val AccentGradient = Brush.horizontalGradient(listOf(BitVibeCyan, BitVibeCyanBright))
-val HeaderGradient = Brush.verticalGradient(
-    listOf(BitVibeCyan.copy(alpha = 0.15f), Color.Transparent)
-)
-val DialogGradient = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = 0.4f), Color.Black.copy(alpha = 0.9f))
-)

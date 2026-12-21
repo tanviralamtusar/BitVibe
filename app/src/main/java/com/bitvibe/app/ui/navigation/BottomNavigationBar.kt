@@ -33,8 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
-import androidx.navigation.compose.currentBackStackEntryAsState
 import com.bitvibe.app.ui.glass.Haptic
 import com.bitvibe.app.ui.glass.Motion
 import com.bitvibe.app.ui.glass.glass
@@ -46,22 +44,6 @@ val TabItems = listOf(Screen.Home, Screen.Explore, Screen.YouTube, Screen.Librar
 fun tabFor(route: String?): Screen? = when (route) {
     Screen.PlaylistDetail.route -> Screen.Library
     else -> TabItems.firstOrNull { it.route == route }
-}
-
-@Composable
-fun BottomNavigationBar(navController: NavController, modifier: Modifier = Modifier) {
-    val entry by navController.currentBackStackEntryAsState()
-    GlassTabBar(
-        selected = tabFor(entry?.destination?.route),
-        onSelect = { screen ->
-            navController.navigate(screen.route) {
-                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
-        },
-        modifier = modifier
-    )
 }
 
 /**
