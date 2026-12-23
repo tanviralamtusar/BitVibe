@@ -2,7 +2,8 @@ package com.bitvibe.app.ui.screens.explore
 
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.bitvibe.app.data.model.AudioFile
+import com.bitvibe.app.ui.common.SongActionsSheet
+import com.bitvibe.app.ui.common.SongMenuButton
 import com.bitvibe.app.ui.screens.library.LibraryViewModel
 import com.bitvibe.app.ui.theme.BitVibeCyan
 import com.bitvibe.app.ui.theme.TextGrey
@@ -37,6 +40,7 @@ fun ExploreScreen(
 ) {
     val audioFiles by viewModel.audioFiles.collectAsStateWithLifecycle()
     var searchQuery by remember { mutableStateOf("") }
+    var menuSong by remember { mutableStateOf<AudioFile?>(null) }
 
     val filteredFiles = remember(audioFiles, searchQuery) {
         if (searchQuery.isBlank()) audioFiles
@@ -138,7 +142,8 @@ fun ExploreScreen(
             items(filteredFiles) { audio ->
                 SearchResultItem(
                     audio = audio,
-                    onClick = { viewModel.playSong(audio, filteredFiles) }
+                    onClick = { viewModel.playSong(audio, filteredFiles) },
+                    onMenu = { menuSong = audio }
                 )
             }
 
@@ -160,18 +165,24 @@ fun ExploreScreen(
             }
         }
     }
+
+    menuSong?.let { song ->
+        SongActionsSheet(song = song, onDismiss = { menuSong = null })
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchResultItem(
     audio: AudioFile,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onMenu: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onMenu)
+            .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Circular album art
@@ -218,5 +229,6 @@ private fun SearchResultItem(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        SongMenuButton(song = audio, onClick = onMenu)
     }
 }

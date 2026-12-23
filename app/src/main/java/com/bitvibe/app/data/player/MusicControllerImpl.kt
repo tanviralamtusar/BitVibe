@@ -238,6 +238,26 @@ class MusicControllerImpl @Inject constructor(
         controller.play()
     }
 
+    override fun playNext(audioFile: AudioFile) = enqueue(audioFile, next = true)
+
+    override fun addToQueue(audioFile: AudioFile) = enqueue(audioFile, next = false)
+
+    private fun enqueue(audioFile: AudioFile, next: Boolean) {
+        val controller = mediaController
+        if (controller == null) {
+            pendingAction = { enqueue(audioFile, next) }
+            return
+        }
+        if (controller.mediaItemCount == 0) {
+            play(audioFile)
+            return
+        }
+        // Inserting after the current item never shifts it, so an active A-B clip keeps its index.
+        queuedSongs[audioFile.id.toString()] = audioFile
+        val index = if (next) controller.currentMediaItemIndex + 1 else controller.mediaItemCount
+        controller.addMediaItem(index, audioFile.toMediaItem())
+    }
+
     override fun pause() {
         mediaController?.pause()
     }

@@ -108,6 +108,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.bitvibe.app.ui.common.shareSong
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.domain.player.MusicController
 import com.bitvibe.app.ui.glass.AmbientBackground
@@ -799,19 +800,5 @@ private fun ToolButton(
                 )
             }
         }
-    }
-}
-
-private fun shareSong(context: Context, song: AudioFile) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "audio/*"
-        putExtra(Intent.EXTRA_STREAM, song.contentUri)
-        putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    try {
-        context.startActivity(Intent.createChooser(intent, "Share song"))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No app available to share", Toast.LENGTH_SHORT).show()
     }
 }
