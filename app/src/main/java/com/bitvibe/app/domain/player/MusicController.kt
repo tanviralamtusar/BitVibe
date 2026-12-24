@@ -12,6 +12,12 @@ interface MusicController {
      * loaded so next/previous, shuffle and repeat-all work across it.
      */
     fun play(audioFile: AudioFile, queue: List<AudioFile> = listOf(audioFile))
+
+    /** Inserts [audioFile] right after the current song. Starts playing it if nothing is queued. */
+    fun playNext(audioFile: AudioFile)
+
+    /** Appends [audioFile] to the end of the queue. Starts playing it if nothing is queued. */
+    fun addToQueue(audioFile: AudioFile)
     fun pause()
     fun stop()
     fun togglePlayPause()

@@ -181,6 +181,8 @@ internal class FakeController(song: AudioFile?, playing: Boolean, position: Long
     override val repeatMode = MutableStateFlow(0)
     override val equalizerBands = MutableStateFlow<List<EqBand>>(emptyList())
     override fun play(audioFile: AudioFile, queue: List<AudioFile>) {}
+    override fun playNext(audioFile: AudioFile) {}
+    override fun addToQueue(audioFile: AudioFile) {}
     override fun pause() {}
     override fun stop() {}
     override fun togglePlayPause() {}

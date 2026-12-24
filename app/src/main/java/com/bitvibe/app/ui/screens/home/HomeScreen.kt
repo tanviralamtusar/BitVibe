@@ -3,7 +3,9 @@ package com.bitvibe.app.ui.screens.home
 import com.bitvibe.app.ui.glass.revealOnOpen
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,7 +20,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +36,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.bitvibe.app.data.model.AudioFile
+import com.bitvibe.app.ui.common.SongActionsSheet
 import com.bitvibe.app.ui.screens.library.LibraryViewModel
 import com.bitvibe.app.ui.theme.BitVibeCyan
 import com.bitvibe.app.ui.theme.BitVibeCyanDark
@@ -56,6 +61,7 @@ fun HomeScreen(
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val audioFiles by viewModel.audioFiles.collectAsStateWithLifecycle()
+    var menuSong by remember { mutableStateOf<AudioFile?>(null) }
 
     // Create "Continue Listening" items (first 6 songs)
     val continueListening = remember(audioFiles) { audioFiles.take(6) }
@@ -154,6 +160,7 @@ fun HomeScreen(
                         ContinueListeningCard(
                             audio = audio,
                             onClick = { viewModel.playSong(audio, continueListening) },
+                            onLongClick = { menuSong = audio },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -216,7 +223,8 @@ fun HomeScreen(
                     items(recentListening) { audio ->
                         RecentListeningCard(
                             audio = audio,
-                            onClick = { viewModel.playSong(audio, recentListening) }
+                            onClick = { viewModel.playSong(audio, recentListening) },
+                            onLongClick = { menuSong = audio }
                         )
                     }
                 }
@@ -255,19 +263,25 @@ fun HomeScreen(
             }
         }
     }
+
+    menuSong?.let { song ->
+        SongActionsSheet(song = song, onDismiss = { menuSong = null })
+    }
 }
 
 // ── Continue Listening Card (compact row card) ──────────
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ContinueListeningCard(
     audio: AudioFile,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
             .height(56.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(6.dp),
         colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant)
     ) {
@@ -397,16 +411,18 @@ private fun TopMixCard(
 }
 
 // ── Recent Listening Card (large square) ────────────────
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentListeningCard(
     audio: AudioFile,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .width(160.dp)
             .height(180.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant)
     ) {

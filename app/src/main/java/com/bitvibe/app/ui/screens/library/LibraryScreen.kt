@@ -3,7 +3,9 @@ package com.bitvibe.app.ui.screens.library
 import com.bitvibe.app.ui.glass.revealOnOpen
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.data.model.Playlist
+import com.bitvibe.app.ui.common.SongActionsSheet
+import com.bitvibe.app.ui.common.SongMenuButton
 import com.bitvibe.app.ui.screens.playlists.PlaylistViewModel
 import com.bitvibe.app.ui.theme.BitVibeCyan
 import com.bitvibe.app.ui.theme.TextGrey
@@ -64,6 +68,7 @@ fun LibraryScreen(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val audioFiles by libraryViewModel.audioFiles.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var menuSong by remember { mutableStateOf<AudioFile?>(null) }
     var selectedFilter by rememberSaveable { mutableStateOf(FILTER_PLAYLISTS) }
     var expandedGroup by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -246,7 +251,8 @@ fun LibraryScreen(
                             GroupSongRow(
                                 modifier = Modifier.animateItem(),
                                 audio = audio,
-                                onClick = { libraryViewModel.playSong(audio, group.songs) }
+                                onClick = { libraryViewModel.playSong(audio, group.songs) },
+                                onMenu = { menuSong = audio }
                             )
                         }
                     }
@@ -264,6 +270,10 @@ fun LibraryScreen(
                 showCreateDialog = false
             }
         )
+    }
+
+    menuSong?.let { song ->
+        SongActionsSheet(song = song, onDismiss = { menuSong = null })
     }
 }
 
@@ -342,13 +352,14 @@ private fun SongGroupRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 90.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onMenu)
+            .padding(start = 90.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -367,6 +378,7 @@ private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit, modifier: Modifi
                 overflow = TextOverflow.Ellipsis
             )
         }
+        SongMenuButton(song = audio, onClick = onMenu)
     }
 }
 

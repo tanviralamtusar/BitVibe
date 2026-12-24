@@ -2,7 +2,8 @@ package com.bitvibe.app.ui.screens.playlists
 
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,12 +26,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.data.model.toAudioFile
+import com.bitvibe.app.ui.common.SongAction
+import com.bitvibe.app.ui.common.SongActionsSheet
+import com.bitvibe.app.ui.common.SongMenuButton
 import com.bitvibe.app.ui.screens.library.LibraryViewModel
 import com.bitvibe.app.ui.theme.BitVibeCyan
 import com.bitvibe.app.ui.theme.TextGrey
 import com.bitvibe.app.ui.theme.TextMuted
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlaylistDetailScreen(
     playlistId: Long,
@@ -44,6 +50,7 @@ fun PlaylistDetailScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val queue = remember(songs) { songs.map { it.toAudioFile() } }
     var confirmDelete by remember { mutableStateOf(false) }
+    var menuSong by remember { mutableStateOf<AudioFile?>(null) }
 
     Column(
         modifier = Modifier
@@ -90,7 +97,7 @@ fun PlaylistDetailScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("This playlist is empty", style = MaterialTheme.typography.bodyLarge, color = TextGrey)
                     Text(
-                        "Open the player and tap + to add the current song",
+                        "Tap ⋮ on any song, or + in the player, to add it here",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
@@ -114,7 +121,10 @@ fun PlaylistDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { libraryViewModel.playSong(audio, queue) }
+                            .combinedClickable(
+                                onClick = { libraryViewModel.playSong(audio, queue) },
+                                onLongClick = { menuSong = audio }
+                            )
                             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -152,13 +162,23 @@ fun PlaylistDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = { viewModel.removeSong(playlistId, audio.id) }) {
-                            Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = "Remove from playlist", tint = TextGrey)
-                        }
+                        SongMenuButton(song = audio, onClick = { menuSong = audio })
                     }
                 }
             }
         }
+    }
+
+    menuSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { menuSong = null },
+            extraActions = listOf(
+                SongAction("Remove from playlist", Icons.Outlined.RemoveCircleOutline, destructive = true) {
+                    viewModel.removeSong(playlistId, song.id)
+                }
+            )
+        )
     }
 
     if (confirmDelete) {
