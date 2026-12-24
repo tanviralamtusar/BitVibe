@@ -6,6 +6,13 @@ control, a 5-band equalizer, playlists, and browsing by artist, album and folder
 Formerly BitVibe. The Android package id stays `com.bitvibe.app`: changing it would make Android treat
 BeatVibe as a different app, so existing installs couldn't update to it.
 
+## Song menu
+
+Tap ⋮ on any song in Search, Library or a playlist, or long-press a song (including the cards on
+Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, **Share** and
+**Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
+player chooses where a "Play next" song lands in the shuffled order.
+
 ## Install on a phone
 
 Open the [Releases page](https://github.com/tanviralamtusar/BitVibe/releases), take the latest
