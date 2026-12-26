@@ -152,6 +152,12 @@ fun PlayerScreen(
         value = null
         value = song?.let { viewModel.waveform(it) }
     }
+    val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
     PlayerContent(musicController = musicController, accent = accent, levels = levels, onCollapse = onCollapse)
 }
 

@@ -95,6 +95,7 @@ fun QueueSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        com.bitvibe.app.ui.theme.UiScaled {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text("Queue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -162,6 +163,7 @@ fun QueueSheet(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
     }
 }
 

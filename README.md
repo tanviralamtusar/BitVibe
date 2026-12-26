@@ -13,6 +13,36 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Home-screen widget
+
+Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: cover, title, artist, and
+previous / play-pause / next. Tap the widget itself to open the app. If BeatVibe isn't running,
+play starts it and continues the last queue.
+
+## Equalizer presets
+
+Besides Flat, Bass+, Vocal and Rock, the player's Equalizer can save your own: set the bands, tap
+**+ Save** and name it. Tap a saved preset to apply it; long-press it to delete it.
+
+## Library settings
+
+Settings → **Library**:
+- **Rescan** re-reads the library and shows how many folders and songs it holds.
+- **Full rescan** first has Android re-read the music folders (and Music and Download), for files that were just copied, moved or re-tagged.
+- **Music folders** lists every folder with songs; untick one to leave it out. New folders are included automatically.
+- **Ignore short tracks** leaves out tracks shorter than a chosen length (default 10 seconds), such as ringtones and notification sounds.
+- **Ignore video tracks** (on by default) leaves out files that are really videos.
+
+## Display
+
+Settings → **Display size** makes the app's screens and sheets smaller or larger (Small, Default,
+Large, Extra large); small pop-up dialogs keep their normal size. **Keep screen on** stops the screen from turning off while the full player is open.
+
+## Library
+
+The Library has Playlists, **Songs** (every song A–Z, with **Shuffle all**), Artists, Albums and
+Folders. Long lists get an A–Z bar on the right: tap or slide along it to jump to a letter.
+
 ## Picks up where you left off
 
 BeatVibe remembers the queue, the song you were on and where in it, plus speed, equalizer, shuffle

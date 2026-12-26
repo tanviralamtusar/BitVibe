@@ -46,6 +46,7 @@ fun SleepTimerSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        com.bitvibe.app.ui.theme.UiScaled {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -111,6 +112,7 @@ fun SleepTimerSheet(
                 }
             }
         }
+    }
     }
 }
 

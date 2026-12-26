@@ -3,6 +3,10 @@ package com.bitvibe.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 
 private val BitVibeColorScheme = darkColorScheme(
@@ -60,4 +64,17 @@ fun BitVibeTheme(
         typography = BitVibeTypography,
         content = content
     )
+}
+
+/**
+ * The app's density after the Display size setting, or null for the phone's own. Sheets and
+ * dialogs open in their own window, which resets LocalDensity; [UiScaled] puts this one back.
+ */
+val LocalScaledDensity = staticCompositionLocalOf<Density?> { null }
+
+/** Applies the Display size setting inside a sheet or dialog window. */
+@Composable
+fun UiScaled(content: @Composable () -> Unit) {
+    val scaled = LocalScaledDensity.current
+    if (scaled == null) content() else CompositionLocalProvider(LocalDensity provides scaled, content = content)
 }
