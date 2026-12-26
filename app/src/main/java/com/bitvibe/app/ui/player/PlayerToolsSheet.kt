@@ -3,7 +3,11 @@ package com.bitvibe.app.ui.player
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +28,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -33,6 +40,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +53,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.bitvibe.app.data.repository.EqPreset
+import com.bitvibe.app.data.repository.PlaybackStateStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 import com.bitvibe.app.domain.player.EqBand
 import com.bitvibe.app.domain.player.MusicController
 import com.bitvibe.app.ui.theme.TextGrey
@@ -251,6 +270,116 @@ private fun EqualizerTool(musicController: MusicController, accent: Color) {
                 }
             }
         }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    SavedEqPresets(bands = bands, accent = accent, onApply = { levels ->
+        bands.forEach { b -> levels[b.id]?.let { musicController.setBandLevel(b.id, it.coerceIn(b.minLevel, b.maxLevel)) } }
+    })
+}
+
+@HiltViewModel
+class EqPresetsViewModel @Inject constructor(
+    private val store: PlaybackStateStore
+) : ViewModel() {
+    val presets: StateFlow<List<EqPreset>> = store.eqPresets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun save(name: String, levels: Map<Int, Int>) {
+        viewModelScope.launch { store.saveEqPreset(name, levels) }
+    }
+
+    fun delete(name: String) {
+        viewModelScope.launch { store.deleteEqPreset(name) }
+    }
+}
+
+/** The user's own presets: tap to apply, long-press to delete, "+ Save" to keep the current sound. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SavedEqPresets(
+    bands: List<EqBand>,
+    accent: Color,
+    onApply: (Map<Int, Int>) -> Unit,
+    viewModel: EqPresetsViewModel = hiltViewModel()
+) {
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
+    var showSave by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<EqPreset?>(null) }
+
+    Text(
+        if (presets.isEmpty()) "Save the current sound to reuse it later." else "Your presets · long-press to delete",
+        style = MaterialTheme.typography.bodySmall,
+        color = TextGrey
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+    ) {
+        PillButton("+ Save", false, accent) { showSave = true }
+        presets.forEach { preset ->
+            val matches = bands.isNotEmpty() && bands.all { preset.levels[it.id] == it.currentLevel }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (matches) accent else Color.Transparent)
+                    .border(1.dp, if (matches) accent else accent.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .combinedClickable(
+                        onClick = { onApply(preset.levels) },
+                        onLongClick = { confirmDelete = preset }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    preset.name,
+                    color = if (matches) Color.Black else accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (matches) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    if (showSave) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSave = false },
+            title = { Text("Save preset") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(24) },
+                    singleLine = true,
+                    placeholder = { Text("Name, e.g. Practice") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        viewModel.save(name, bands.associate { it.id to it.currentLevel })
+                        showSave = false
+                    }
+                ) { Text("Save", color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { showSave = false }) { Text("Cancel") } }
+        )
+    }
+
+    confirmDelete?.let { preset ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete \"${preset.name}\"?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(preset.name)
+                    confirmDelete = null
+                }) { Text("Delete", color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } }
+        )
     }
 }
 

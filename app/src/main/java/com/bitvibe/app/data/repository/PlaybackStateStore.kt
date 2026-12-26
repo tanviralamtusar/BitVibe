@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,6 +26,9 @@ data class SavedPlayback(
     val eqLevels: Map<Int, Int> = emptyMap()
 )
 
+/** An equalizer setting the user saved under a name. */
+data class EqPreset(val name: String, val levels: Map<Int, Int>)
+
 @Singleton
 class PlaybackStateStore @Inject constructor(
     @ApplicationContext private val context: Context
@@ -35,6 +40,7 @@ class PlaybackStateStore @Inject constructor(
     private val SHUFFLE = booleanPreferencesKey("playback_shuffle")
     private val REPEAT = intPreferencesKey("playback_repeat")
     private val EQ_LEVELS = stringPreferencesKey("playback_eq_levels")
+    private val EQ_PRESETS = stringPreferencesKey("eq_custom_presets")
 
     suspend fun load(): SavedPlayback {
         val p = context.dataStore.data.first()
@@ -45,13 +51,46 @@ class PlaybackStateStore @Inject constructor(
             speed = p[SPEED] ?: 1f,
             shuffle = p[SHUFFLE] ?: false,
             repeatMode = p[REPEAT] ?: 0,
-            eqLevels = p[EQ_LEVELS].orEmpty().split(',').mapNotNull { pair ->
-                val (band, level) = pair.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
-                val b = band.toIntOrNull() ?: return@mapNotNull null
-                val l = level.toIntOrNull() ?: return@mapNotNull null
-                b to l
-            }.toMap()
+            eqLevels = parseLevels(p[EQ_LEVELS].orEmpty())
         )
+    }
+
+    private fun parseLevels(text: String): Map<Int, Int> =
+        text.split(',').mapNotNull { pair ->
+            val (band, level) = pair.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            val b = band.toIntOrNull() ?: return@mapNotNull null
+            val l = level.toIntOrNull() ?: return@mapNotNull null
+            b to l
+        }.toMap()
+
+    private fun formatLevels(levels: Map<Int, Int>): String =
+        levels.entries.joinToString(",") { "${it.key}:${it.value}" }
+
+    // Presets are stored as records separated by RS (\u001E), each "name US levels" (US = \u001F).
+    val eqPresets: Flow<List<EqPreset>> = context.dataStore.data.map { p ->
+        p[EQ_PRESETS].orEmpty().split(RS).mapNotNull { record ->
+            val parts = record.split(US)
+            if (parts.size != 2 || parts[0].isBlank()) null else EqPreset(parts[0], parseLevels(parts[1]))
+        }
+    }
+
+    /** Saves [levels] as [name], replacing a preset with the same name. */
+    suspend fun saveEqPreset(name: String, levels: Map<Int, Int>) {
+        val clean = name.replace(RS, "").replace(US, "").trim()
+        if (clean.isEmpty()) return
+        val presets = eqPresets.first().filterNot { it.name.equals(clean, ignoreCase = true) } +
+            EqPreset(clean, levels)
+        writePresets(presets)
+    }
+
+    suspend fun deleteEqPreset(name: String) {
+        writePresets(eqPresets.first().filterNot { it.name == name })
+    }
+
+    private suspend fun writePresets(presets: List<EqPreset>) {
+        context.dataStore.edit { p ->
+            p[EQ_PRESETS] = presets.joinToString(RS) { it.name + US + formatLevels(it.levels) }
+        }
     }
 
     suspend fun saveQueue(ids: List<Long>, currentId: Long?, positionMs: Long) {
@@ -80,7 +119,12 @@ class PlaybackStateStore @Inject constructor(
 
     suspend fun saveEqLevels(levels: Map<Int, Int>) {
         context.dataStore.edit { p ->
-            p[EQ_LEVELS] = levels.entries.joinToString(",") { "${it.key}:${it.value}" }
+            p[EQ_LEVELS] = formatLevels(levels)
         }
+    }
+
+    private companion object {
+        const val RS = "\u001E"
+        const val US = "\u001F"
     }
 }
