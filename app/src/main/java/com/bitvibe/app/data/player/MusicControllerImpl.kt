@@ -11,7 +11,13 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.bitvibe.app.data.model.AudioFile
+import com.bitvibe.app.data.repository.PlaybackStateStore
+import com.bitvibe.app.domain.repository.MediaRepository
 import com.bitvibe.app.domain.player.MusicController
 import com.bitvibe.app.domain.player.QueueEntry
 import com.bitvibe.app.player.service.MusicService
@@ -25,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +39,9 @@ import javax.inject.Singleton
 @Singleton
 class MusicControllerImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val exoPlayer: ExoPlayer
+    private val exoPlayer: ExoPlayer,
+    private val stateStore: PlaybackStateStore,
+    private val mediaRepository: MediaRepository
 ) : MusicController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -108,6 +117,7 @@ class MusicControllerImpl @Inject constructor(
         controller.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
+                if (!isPlaying) savePosition()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -171,6 +181,99 @@ class MusicControllerImpl @Inject constructor(
         // Run a play request that arrived before the controller finished connecting.
         pendingAction?.invoke(controller)
         pendingAction = null
+
+        restoreState(controller)
+    }
+
+    // ── Remembering playback across restarts ─────────────────────
+
+    /** False until the saved state has been restored (or skipped), so it isn't overwritten first. */
+    private var restoreDone = false
+    private var saveQueueJob: Job? = null
+    private var lastPositionSaveAt = 0L
+    /** Saved equalizer levels, applied whenever the equalizer is (re)created. */
+    private var savedEqLevels: Map<Int, Int> = emptyMap()
+
+    private fun restoreState(controller: MediaController) {
+        scope.launch {
+            try {
+                val saved = stateStore.load()
+                if (saved.speed != 1f) setPlaybackSpeed(saved.speed)
+                savedEqLevels = saved.eqLevels
+                applySavedEq()
+                // Shuffle and repeat come back even if the queue can't (no permission, files gone).
+                if (!restoreDone && controller.mediaItemCount == 0) {
+                    controller.shuffleModeEnabled = saved.shuffle
+                    controller.repeatMode = saved.repeatMode
+                }
+
+                // Only refill an empty player: if music is already queued (the service outlived
+                // the app, or the user pressed play while we were loading) keep it.
+                if (restoreDone || controller.mediaItemCount > 0 || saved.queueIds.isEmpty() || !canReadAudio()) return@launch
+                mediaRepository.scanMediaIfNeeded()
+                val library = mediaRepository.getAllAudio().first().associateBy { it.id }
+                val songs = saved.queueIds.mapNotNull { library[it] } // deleted files drop out
+                if (restoreDone || controller.mediaItemCount > 0 || songs.isEmpty()) return@launch
+
+                val start = songs.indexOfFirst { it.id == saved.currentId }
+                queuedSongs.clear()
+                songs.forEach { queuedSongs[it.id.toString()] = it }
+                controller.setMediaItems(
+                    songs.map { it.toMediaItem() },
+                    start.coerceAtLeast(0),
+                    if (start >= 0) saved.positionMs else 0L
+                )
+                controller.prepare() // ready to resume, but don't start playing on its own
+                _currentPosition.value = if (start >= 0) saved.positionMs else 0L
+            } catch (e: Exception) {
+                Log.e("MusicController", "Couldn't restore playback", e)
+            } finally {
+                restoreDone = true
+            }
+        }
+    }
+
+    private fun canReadAudio(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Saves the queue a moment after it changes, so a burst of edits writes once. */
+    private fun scheduleQueueSave() {
+        if (!restoreDone) return
+        saveQueueJob?.cancel()
+        saveQueueJob = scope.launch {
+            kotlinx.coroutines.delay(500L)
+            val controller = mediaController ?: return@launch
+            val ids = (0 until controller.mediaItemCount).mapNotNull {
+                controller.getMediaItemAt(it).mediaId.toLongOrNull()
+            }
+            stateStore.saveQueue(ids, controller.currentMediaItem?.mediaId?.toLongOrNull(), absolutePosition())
+        }
+    }
+
+    private fun savePosition() {
+        if (!restoreDone || mediaController?.mediaItemCount == 0) return
+        lastPositionSaveAt = System.currentTimeMillis()
+        val position = absolutePosition()
+        scope.launch { stateStore.savePosition(position) }
+    }
+
+    private fun applySavedEq() {
+        val eq = equalizer ?: return
+        if (savedEqLevels.isEmpty()) return
+        try {
+            savedEqLevels.forEach { (band, level) ->
+                if (band < eq.numberOfBands) eq.setBandLevel(band.toShort(), level.toShort())
+            }
+            updateEqualizerBands()
+        } catch (e: Exception) {
+            Log.e("MusicController", "Error restoring equalizer", e)
+        }
     }
 
     private fun updateQueueInfo(controller: MediaController) {
@@ -187,6 +290,7 @@ class MusicControllerImpl @Inject constructor(
             i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffle)
         }
         _queue.value = entries
+        scheduleQueueSave()
     }
 
     private fun updateCurrentSong(mediaItem: MediaItem?) {
@@ -244,6 +348,7 @@ class MusicControllerImpl @Inject constructor(
             return
         }
 
+        restoreDone = true // the user chose what to play; don't restore over it
         // A loop clip belongs to the old queue; drop it (and restore the user's repeat mode)
         // before replacing the items, so it can't later "restore" into the new queue.
         loopSyncJob?.cancel()
@@ -272,6 +377,7 @@ class MusicControllerImpl @Inject constructor(
             play(audioFile)
             return
         }
+        restoreDone = true
         // Inserting after the current item never shifts it, so an active A-B clip keeps its index.
         queuedSongs[audioFile.id.toString()] = audioFile
         val index = if (next) controller.currentMediaItemIndex + 1 else controller.mediaItemCount
@@ -310,6 +416,7 @@ class MusicControllerImpl @Inject constructor(
         val clamped = (Math.round(speed * 100f) / 100f).coerceIn(MIN_SPEED, MAX_SPEED)
         mediaController?.playbackParameters = androidx.media3.common.PlaybackParameters(clamped, 1f)
         _playbackSpeed.value = clamped
+        scope.launch { stateStore.saveSpeed(clamped) }
     }
 
     // Loop
@@ -464,6 +571,10 @@ class MusicControllerImpl @Inject constructor(
                 if (mediaController != null) {
                     val currentMs = absolutePosition()
                     _currentPosition.value = currentMs
+                    // Save the spot now and then, so a killed app resumes close to where it was.
+                    if (playing && System.currentTimeMillis() - lastPositionSaveAt > POSITION_SAVE_INTERVAL_MS) {
+                        savePosition()
+                    }
 
                     // Fallback loop for files that can't be clipped (the gapless clip handles the rest).
                     val fallbackLoop = playing && _loopMode.value && activeClip == null
@@ -578,6 +689,7 @@ class MusicControllerImpl @Inject constructor(
         val newMode = !controller.shuffleModeEnabled
         controller.shuffleModeEnabled = newMode
         _shuffleModeEnabled.value = newMode
+        scope.launch { stateStore.saveShuffle(newMode) }
     }
 
     override fun toggleRepeatMode() {
@@ -596,6 +708,7 @@ class MusicControllerImpl @Inject constructor(
             controller.repeatMode = newMode
         }
         _repeatMode.value = newMode
+        scope.launch { stateStore.saveRepeatMode(newMode) }
     }
 
     // ── Sleep timer ──────────────────────────────────────────────
@@ -660,6 +773,7 @@ class MusicControllerImpl @Inject constructor(
             equalizer = android.media.audiofx.Equalizer(0, audioSessionId)
             equalizer?.enabled = true
             updateEqualizerBands()
+            applySavedEq()
         } catch (e: Exception) {
             Log.e("MusicController", "Error checking equalizer", e)
         }
@@ -696,6 +810,9 @@ class MusicControllerImpl @Inject constructor(
         try {
             eq.setBandLevel(bandId.toShort(), level.toShort())
             updateEqualizerBands() // Refresh state
+            savedEqLevels = _equalizerBands.value.associate { it.id to it.currentLevel }
+            val levels = savedEqLevels
+            scope.launch { stateStore.saveEqLevels(levels) }
         } catch (e: Exception) {
             Log.e("MusicController", "Error setting band", e)
         }
@@ -708,5 +825,6 @@ class MusicControllerImpl @Inject constructor(
         const val MIN_LOOP_MS = 200L
         const val LOOP_SYNC_DEBOUNCE_MS = 150L
         const val SLEEP_FADE_MS = 10_000L
+        const val POSITION_SAVE_INTERVAL_MS = 10_000L
     }
 }
