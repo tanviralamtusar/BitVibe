@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -30,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -37,15 +41,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.data.model.Playlist
+import com.bitvibe.app.ui.common.AlphabetScroller
 import com.bitvibe.app.ui.common.SongActionsSheet
+import com.bitvibe.app.ui.common.indexLetter
+import com.bitvibe.app.ui.common.jumpIndex
 import com.bitvibe.app.ui.common.SongMenuButton
 import com.bitvibe.app.ui.screens.playlists.PlaylistViewModel
 import com.bitvibe.app.ui.theme.BitVibeCyan
 import com.bitvibe.app.ui.theme.TextGrey
 import com.bitvibe.app.ui.theme.TextMuted
+import kotlinx.coroutines.launch
 import java.io.File
 
 private const val FILTER_PLAYLISTS = "Playlists"
+private const val FILTER_SONGS = "Songs"
 private const val FILTER_ARTISTS = "Artists"
 private const val FILTER_ALBUMS = "Albums"
 private const val FILTER_FOLDERS = "Folders"
@@ -72,7 +81,12 @@ fun LibraryScreen(
     var selectedFilter by rememberSaveable { mutableStateOf(FILTER_PLAYLISTS) }
     var expandedGroup by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val filters = listOf(FILTER_PLAYLISTS, FILTER_ARTISTS, FILTER_ALBUMS, FILTER_FOLDERS)
+    val filters = listOf(FILTER_PLAYLISTS, FILTER_SONGS, FILTER_ARTISTS, FILTER_ALBUMS, FILTER_FOLDERS)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var scrubLetter by remember { mutableStateOf<Char?>(null) }
+
+    val songs = remember(audioFiles) { audioFiles.sortedBy { it.title.lowercase() } }
 
     val groups = remember(audioFiles, selectedFilter) {
         when (selectedFilter) {
@@ -102,6 +116,27 @@ fun LibraryScreen(
             else -> emptyList()
         }
     }
+
+    // First LazyColumn item index for each letter, for the A–Z bar. Must mirror the items below.
+    val letterIndex: Map<Char, Int> = remember(songs, groups, selectedFilter, expandedGroup) {
+        val map = mutableMapOf<Char, Int>()
+        when (selectedFilter) {
+            FILTER_PLAYLISTS -> Unit
+            FILTER_SONGS -> songs.forEachIndexed { i, song ->
+                map.putIfAbsent(indexLetter(song.title), i + 1) // +1: the "Shuffle all" row
+            }
+            else -> {
+                var index = 0
+                groups.forEach { group ->
+                    map.putIfAbsent(indexLetter(group.title), index)
+                    index += 1 + if (expandedGroup == group.key) group.songs.size else 0
+                }
+            }
+        }
+        map
+    }
+    val showScroller = selectedFilter != FILTER_PLAYLISTS && letterIndex.size > 1 &&
+        (if (selectedFilter == FILTER_SONGS) songs.size else groups.size) > 15
 
     val groupIcon = when (selectedFilter) {
         FILTER_ARTISTS -> Icons.Outlined.Person
@@ -146,6 +181,7 @@ fun LibraryScreen(
                     onClick = {
                         selectedFilter = filter
                         expandedGroup = null
+                        scope.launch { listState.scrollToItem(0) }
                     },
                     label = {
                         Text(
@@ -171,10 +207,31 @@ fun LibraryScreen(
         }
 
         // ── Content ─────────────────────────────────────
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(end = if (showScroller) 24.dp else 0.dp),
             contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)
         ) {
-            if (selectedFilter == FILTER_PLAYLISTS) {
+            if (selectedFilter == FILTER_SONGS) {
+                if (songs.isEmpty()) {
+                    item { LibraryEmptyText("No music found on this device.") }
+                } else {
+                    item(key = "shuffle-all") {
+                        ShuffleAllRow(count = songs.size) {
+                            val shuffled = songs.shuffled()
+                            libraryViewModel.playSong(shuffled.first(), shuffled)
+                        }
+                    }
+                }
+                itemsIndexed(songs, key = { _, song -> "all:${song.id}" }) { _, audio ->
+                    LibrarySongRow(
+                        audio = audio,
+                        onClick = { libraryViewModel.playSong(audio, songs) },
+                        onMenu = { menuSong = audio }
+                    )
+                }
+            } else if (selectedFilter == FILTER_PLAYLISTS) {
                 // Add New Playlist button
                 item {
                     Row(
@@ -258,6 +315,41 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+
+        if (showScroller) {
+            AlphabetScroller(
+                available = letterIndex.keys,
+                accent = BitVibeCyan,
+                onLetter = { letter ->
+                    scrubLetter = letter
+                    jumpIndex(letter, letterIndex)?.let { scope.launch { listState.scrollToItem(it) } }
+                },
+                onDragging = { if (!it) scrubLetter = null },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(bottom = LocalBottomBarInset.current)
+            )
+        }
+
+        // Big letter in the middle while scrubbing the bar.
+        scrubLetter?.let { letter ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    letter.toString(),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = BitVibeCyan
+                )
+            }
+        }
         }
     }
 
@@ -362,6 +454,80 @@ private fun GroupSongRow(audio: AudioFile, onClick: () -> Unit, onMenu: () -> Un
             .padding(start = 90.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = audio.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = audio.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        SongMenuButton(song = audio, onClick = onMenu)
+    }
+}
+
+@Composable
+private fun ShuffleAllRow(count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(BitVibeCyan),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Shuffle, contentDescription = null, tint = Color.Black, modifier = Modifier.size(24.dp))
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column {
+            Text("Shuffle all", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(songCountLabel(count), style = MaterialTheme.typography.bodyMedium, color = TextGrey)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibrarySongRow(audio: AudioFile, onClick: () -> Unit, onMenu: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onMenu)
+            .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = TextGrey, modifier = Modifier.size(22.dp))
+            audio.albumArtUri?.let { art ->
+                AsyncImage(
+                    model = art,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = audio.title,

@@ -13,6 +13,11 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Library
+
+The Library has Playlists, **Songs** (every song A–Z, with **Shuffle all**), Artists, Albums and
+Folders. Long lists get an A–Z bar on the right: tap or slide along it to jump to a letter.
+
 ## Picks up where you left off
 
 BeatVibe remembers the queue, the song you were on and where in it, plus speed, equalizer, shuffle
