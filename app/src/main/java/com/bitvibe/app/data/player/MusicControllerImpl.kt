@@ -201,6 +201,11 @@ class MusicControllerImpl @Inject constructor(
                 if (saved.speed != 1f) setPlaybackSpeed(saved.speed)
                 savedEqLevels = saved.eqLevels
                 applySavedEq()
+                // Shuffle and repeat come back even if the queue can't (no permission, files gone).
+                if (!restoreDone && controller.mediaItemCount == 0) {
+                    controller.shuffleModeEnabled = saved.shuffle
+                    controller.repeatMode = saved.repeatMode
+                }
 
                 // Only refill an empty player: if music is already queued (the service outlived
                 // the app, or the user pressed play while we were loading) keep it.
@@ -218,8 +223,6 @@ class MusicControllerImpl @Inject constructor(
                     start.coerceAtLeast(0),
                     if (start >= 0) saved.positionMs else 0L
                 )
-                controller.shuffleModeEnabled = saved.shuffle
-                controller.repeatMode = saved.repeatMode
                 controller.prepare() // ready to resume, but don't start playing on its own
                 _currentPosition.value = if (start >= 0) saved.positionMs else 0L
             } catch (e: Exception) {
