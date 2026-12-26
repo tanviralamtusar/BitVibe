@@ -76,7 +76,18 @@ class MusicControllerImpl @Inject constructor(
                 exoPlayer.prepare()
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // The "end of song" sleep timer paused us; it has done its job.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && _sleepAtEndOfSong.value) {
+                    cancelSleepTimer()
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                // The queue ran out before the song-end timer could pause anything.
+                if (playbackState == Player.STATE_ENDED && _sleepAtEndOfSong.value) {
+                    cancelSleepTimer()
+                }
                 if (playbackState == Player.STATE_READY && !equalizerInitialized) {
                     val sessionId = exoPlayer.audioSessionId
                     if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
@@ -532,6 +543,55 @@ class MusicControllerImpl @Inject constructor(
         _repeatMode.value = newMode
     }
 
+    // ── Sleep timer ──────────────────────────────────────────────
+
+    private val _sleepTimerEndsAt = MutableStateFlow<Long?>(null)
+    override val sleepTimerEndsAt: StateFlow<Long?> = _sleepTimerEndsAt.asStateFlow()
+
+    private val _sleepAtEndOfSong = MutableStateFlow(false)
+    override val sleepAtEndOfSong: StateFlow<Boolean> = _sleepAtEndOfSong.asStateFlow()
+
+    private var sleepJob: Job? = null
+
+    override fun setSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        val endsAt = System.currentTimeMillis() + minutes * 60_000L
+        _sleepTimerEndsAt.value = endsAt
+        sleepJob = scope.launch {
+            while (true) {
+                val remaining = endsAt - System.currentTimeMillis()
+                if (remaining <= 0) break
+                if (remaining < SLEEP_FADE_MS) {
+                    // Fade out instead of cutting off mid-phrase.
+                    exoPlayer.volume = remaining.toFloat() / SLEEP_FADE_MS
+                    kotlinx.coroutines.delay(100L)
+                } else {
+                    // Wall-clock checks in short steps, so time spent in deep sleep still counts.
+                    kotlinx.coroutines.delay((remaining - SLEEP_FADE_MS).coerceIn(100L, 30_000L))
+                }
+            }
+            mediaController?.pause()
+            exoPlayer.volume = 1f
+            _sleepTimerEndsAt.value = null
+            sleepJob = null
+        }
+    }
+
+    override fun setSleepAtEndOfSong() {
+        cancelSleepTimer()
+        _sleepAtEndOfSong.value = true
+        exoPlayer.pauseAtEndOfMediaItems = true
+    }
+
+    override fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        exoPlayer.volume = 1f
+        exoPlayer.pauseAtEndOfMediaItems = false
+        _sleepTimerEndsAt.value = null
+        _sleepAtEndOfSong.value = false
+    }
+
     // Equalizer
     private var equalizer: android.media.audiofx.Equalizer? = null
     private val _equalizerBands = MutableStateFlow<List<com.bitvibe.app.domain.player.EqBand>>(emptyList())
@@ -592,5 +652,6 @@ class MusicControllerImpl @Inject constructor(
         const val MAX_SPEED = 3.0f
         const val MIN_LOOP_MS = 200L
         const val LOOP_SYNC_DEBOUNCE_MS = 150L
+        const val SLEEP_FADE_MS = 10_000L
     }
 }

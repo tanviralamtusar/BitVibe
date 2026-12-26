@@ -197,4 +197,9 @@ internal class FakeController(song: AudioFile?, playing: Boolean, position: Long
     override fun toggleShuffleMode() {}
     override fun toggleRepeatMode() {}
     override fun setBandLevel(bandId: Int, level: Int) {}
+    override val sleepTimerEndsAt = MutableStateFlow<Long?>(null)
+    override val sleepAtEndOfSong = MutableStateFlow(false)
+    override fun setSleepTimer(minutes: Int) {}
+    override fun setSleepAtEndOfSong() {}
+    override fun cancelSleepTimer() {}
 }

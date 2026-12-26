@@ -53,6 +53,17 @@ interface MusicController {
     fun toggleShuffleMode()
     fun toggleRepeatMode()
 
+    // Sleep timer
+    /** Wall-clock time (ms) when the timer will pause playback, or null when no countdown is running. */
+    val sleepTimerEndsAt: StateFlow<Long?>
+    /** True when playback will pause as soon as the current song ends. */
+    val sleepAtEndOfSong: StateFlow<Boolean>
+    /** Pauses playback after [minutes], fading out over the last few seconds. Replaces any timer. */
+    fun setSleepTimer(minutes: Int)
+    /** Pauses playback when the current song finishes. Replaces any timer. */
+    fun setSleepAtEndOfSong()
+    fun cancelSleepTimer()
+
     // Equalizer
     val equalizerBands: StateFlow<List<EqBand>>
     fun setBandLevel(bandId: Int, level: Int)

@@ -44,6 +44,8 @@ abstract class AppModule {
             return androidx.media3.exoplayer.ExoPlayer.Builder(context)
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
+                // Keeps the CPU awake while playing with the screen off (also lets the sleep timer fire on time).
+                .setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
                 .build()
         }
 
