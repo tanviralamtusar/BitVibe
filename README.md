@@ -24,6 +24,15 @@ play starts it and continues the last queue.
 Besides Flat, Bass+, Vocal and Rock, the player's Equalizer can save your own: set the bands, tap
 **+ Save** and name it. Tap a saved preset to apply it; long-press it to delete it.
 
+## Library settings
+
+Settings → **Library**:
+- **Rescan** re-reads the library and shows how many folders and songs it holds.
+- **Full rescan** first has Android re-read the music folders (and Music and Download), for files that were just copied, moved or re-tagged.
+- **Music folders** lists every folder with songs; untick one to leave it out. New folders are included automatically.
+- **Ignore short tracks** leaves out tracks shorter than a chosen length (default 10 seconds), such as ringtones and notification sounds.
+- **Ignore video tracks** (on by default) leaves out files that are really videos.
+
 ## Display
 
 Settings → **Display size** makes the app's screens and sheets smaller or larger (Small, Default,

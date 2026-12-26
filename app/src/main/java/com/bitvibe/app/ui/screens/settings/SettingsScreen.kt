@@ -4,6 +4,8 @@ import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import android.widget.Toast
+import com.bitvibe.app.domain.repository.MusicFolder
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +42,25 @@ fun SettingsScreen(
     var showScaleDialog by remember { mutableStateOf(false) }
     val uiScale by viewModel.uiScale.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val songCount by viewModel.songCount.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val scanning by viewModel.scanning.collectAsStateWithLifecycle()
+    val minTrackSeconds by viewModel.minTrackSeconds.collectAsStateWithLifecycle()
+    val ignoreVideo by viewModel.ignoreVideo.collectAsStateWithLifecycle()
+    var showFoldersDialog by remember { mutableStateOf(false) }
+    var showShortTracksDialog by remember { mutableStateOf(false) }
+
+    // Say how many songs a rescan found once it finishes.
+    val context = LocalContext.current
+    var wasScanning by remember { mutableStateOf(false) }
+    var rescanRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(scanning) {
+        if (rescanRequested && wasScanning && !scanning) {
+            rescanRequested = false
+            Toast.makeText(context, "Library updated: $songCount songs", Toast.LENGTH_SHORT).show()
+        }
+        wasScanning = scanning
+    }
 
     // BitVibe is a dark-only design; older "System"/"Light" values fall back to Dark.
     val themeLabel = if (themeMode == SettingsRepository.THEME_BLACK) "Black (AMOLED)" else "Dark"
@@ -99,6 +124,46 @@ fun SettingsScreen(
             )
         }
 
+        SettingsGroup(title = "Library") {
+            val includedFolders = folders.count { it.included }
+            SettingsItem(
+                icon = Icons.Outlined.Refresh,
+                title = "Rescan",
+                subtitle = if (scanning) "Scanning…" else "Folders: $includedFolders, Songs: $songCount",
+                onClick = { rescanRequested = true; viewModel.rescan(full = false) }
+            )
+            SettingsItem(
+                icon = Icons.Outlined.Sync,
+                title = "Full rescan",
+                subtitle = "Has Android re-read your music files first. Use after copying, moving or re-tagging music",
+                onClick = { rescanRequested = true; viewModel.rescan(full = true) }
+            )
+            SettingsItem(
+                icon = Icons.Outlined.Folder,
+                title = "Music folders",
+                subtitle = when {
+                    folders.isEmpty() -> "No folders with music found yet"
+                    includedFolders == folders.size -> "All ${folders.size} folders"
+                    else -> "$includedFolders of ${folders.size} folders"
+                },
+                onClick = { if (folders.isNotEmpty()) showFoldersDialog = true }
+            )
+            SettingsItem(
+                icon = Icons.Outlined.Timer,
+                title = "Ignore short tracks",
+                subtitle = if (minTrackSeconds == 0) "Off: every track is kept"
+                    else "Shorter than $minTrackSeconds seconds (ringtones, notifications)",
+                onClick = { showShortTracksDialog = true }
+            )
+            SettingsSwitchItem(
+                icon = Icons.Outlined.VideocamOff,
+                title = "Ignore video tracks",
+                subtitle = "Files with a video stream are left out",
+                checked = ignoreVideo,
+                onCheckedChange = { viewModel.setIgnoreVideo(it) }
+            )
+        }
+
         SettingsGroup(title = "Updates") {
             SettingsItem(
                 icon = Icons.Outlined.Info,
@@ -156,6 +221,30 @@ fun SettingsScreen(
                 showScaleDialog = false
             },
             onDismiss = { showScaleDialog = false }
+        )
+    }
+
+    if (showFoldersDialog) {
+        MusicFoldersDialog(
+            folders = folders,
+            onSave = {
+                viewModel.setIncludedFolders(it)
+                showFoldersDialog = false
+            },
+            onDismiss = { showFoldersDialog = false }
+        )
+    }
+
+    if (showShortTracksDialog) {
+        ChoiceDialog(
+            title = "Ignore tracks shorter than",
+            options = SettingsRepository.MIN_TRACK_CHOICES,
+            selected = minTrackSeconds,
+            onSelect = {
+                viewModel.setMinTrackSeconds(it)
+                showShortTracksDialog = false
+            },
+            onDismiss = { showShortTracksDialog = false }
         )
     }
 
@@ -321,6 +410,74 @@ private fun <T> ChoiceDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = BitVibeCyan) } }
+    )
+}
+
+@Composable
+private fun MusicFoldersDialog(
+    folders: List<MusicFolder>,
+    onSave: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val checked = remember(folders) {
+        mutableStateListOf<String>().apply { addAll(folders.filter { it.included }.map { it.path }) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Music folders", style = MaterialTheme.typography.headlineSmall, color = Color.White) },
+        text = {
+            Column {
+                Text(
+                    "Songs in unticked folders are left out of your library. New folders are added automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextGrey
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    items(folders, key = { it.path }) { folder ->
+                        val isChecked = folder.path in checked
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { if (isChecked) checked.remove(folder.path) else checked.add(folder.path) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { if (it) checked.add(folder.path) else checked.remove(folder.path) },
+                                colors = CheckboxDefaults.colors(checkedColor = BitVibeCyan, uncheckedColor = TextGrey, checkmarkColor = Color.Black)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${folder.name} (${folder.songCount})",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    folder.path,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextGrey,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(checked.toSet()) }, enabled = checked.isNotEmpty()) {
+                Text("Save", color = if (checked.isNotEmpty()) BitVibeCyan else TextGrey)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextGrey) } }
     )
 }
 

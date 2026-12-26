@@ -71,7 +71,37 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { settings -> settings[KEEP_SCREEN_ON_KEY] = enabled }
     }
 
+    private val EXCLUDED_FOLDERS_KEY = stringSetPreferencesKey("excluded_folders")
+    private val MIN_TRACK_SECONDS_KEY = intPreferencesKey("min_track_seconds")
+    private val IGNORE_VIDEO_KEY = booleanPreferencesKey("ignore_video")
+
+    /** Folders the user unticked in Music folders; their songs are left out of the library. */
+    val excludedFolders: Flow<Set<String>> = context.dataStore.data
+        .map { preferences -> preferences[EXCLUDED_FOLDERS_KEY] ?: emptySet() }
+
+    suspend fun setExcludedFolders(folders: Set<String>) {
+        context.dataStore.edit { settings -> settings[EXCLUDED_FOLDERS_KEY] = folders }
+    }
+
+    /** Tracks shorter than this (ringtones, notification sounds) are left out. 0 = keep everything. */
+    val minTrackSeconds: Flow<Int> = context.dataStore.data
+        .map { preferences -> preferences[MIN_TRACK_SECONDS_KEY] ?: 10 }
+
+    suspend fun setMinTrackSeconds(seconds: Int) {
+        context.dataStore.edit { settings -> settings[MIN_TRACK_SECONDS_KEY] = seconds }
+    }
+
+    /** Leave out files that are really videos (MediaStore lists some of them as audio). */
+    val ignoreVideo: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[IGNORE_VIDEO_KEY] ?: true }
+
+    suspend fun setIgnoreVideo(enabled: Boolean) {
+        context.dataStore.edit { settings -> settings[IGNORE_VIDEO_KEY] = enabled }
+    }
+
     companion object {
+        /** Short-track cut-offs offered in Settings, in seconds. */
+        val MIN_TRACK_CHOICES = listOf(0 to "Off", 5 to "5 seconds", 10 to "10 seconds", 15 to "15 seconds", 30 to "30 seconds", 60 to "1 minute")
         /** Display size choices offered in Settings. */
         val UI_SCALES = listOf(0.85f to "Small", 1f to "Default", 1.15f to "Large", 1.3f to "Extra large")
         const val THEME_SYSTEM = 0
