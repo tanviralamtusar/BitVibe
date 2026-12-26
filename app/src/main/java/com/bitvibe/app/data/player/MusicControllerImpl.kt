@@ -13,6 +13,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.domain.player.MusicController
+import com.bitvibe.app.domain.player.QueueEntry
 import com.bitvibe.app.player.service.MusicService
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -136,6 +137,7 @@ class MusicControllerImpl @Inject constructor(
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 _shuffleModeEnabled.value = shuffleModeEnabled
+                updateQueueInfo(controller)
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
@@ -174,28 +176,35 @@ class MusicControllerImpl @Inject constructor(
     private fun updateQueueInfo(controller: MediaController) {
         _queueIndex.value = controller.currentMediaItemIndex
         _queueSize.value = controller.mediaItemCount
+
+        // Walk the timeline in play order, so the queue screen matches what shuffle will do.
+        val timeline = controller.currentTimeline
+        val shuffle = controller.shuffleModeEnabled
+        val entries = mutableListOf<QueueEntry>()
+        var i = timeline.getFirstWindowIndex(shuffle)
+        while (i != C.INDEX_UNSET && entries.size < timeline.windowCount) {
+            entries += QueueEntry(i, songFor(controller.getMediaItemAt(i)))
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffle)
+        }
+        _queue.value = entries
     }
 
     private fun updateCurrentSong(mediaItem: MediaItem?) {
-        if (mediaItem == null) {
-            _currentSong.value = null
-            return
-        }
+        _currentSong.value = mediaItem?.let { songFor(it, isCurrent = true) }
+    }
 
+    private fun songFor(mediaItem: MediaItem, isCurrent: Boolean = false): AudioFile {
         // Prefer the AudioFile we queued ourselves; it carries album art and the real URI.
-        val known = queuedSongs[mediaItem.mediaId]
-        if (known != null) {
-            _currentSong.value = known
-            return
-        }
+        queuedSongs[mediaItem.mediaId]?.let { return it }
 
         // Fallback (e.g. the session was restored without our queue): rebuild from metadata.
         val metadata = mediaItem.mediaMetadata
         val duration = metadata.extras?.getLong(EXTRA_DURATION)?.takeIf { it > 0 }
-            ?: mediaController?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }
+            // The player only knows the duration of the item it is on.
+            ?: mediaController?.duration?.takeIf { isCurrent && it != C.TIME_UNSET && it > 0 }
             ?: 0L
 
-        _currentSong.value = AudioFile(
+        return AudioFile(
             id = mediaItem.mediaId.toLongOrNull() ?: 0L,
             title = metadata.title?.toString() ?: "Unknown",
             artist = metadata.artist?.toString() ?: "Unknown",
@@ -511,6 +520,52 @@ class MusicControllerImpl @Inject constructor(
 
     private val _queueSize = MutableStateFlow(0)
     override val queueSize: StateFlow<Int> = _queueSize.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
+    override val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
+
+    override fun skipToQueueItem(index: Int) {
+        val controller = mediaController ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        controller.seekToDefaultPosition(index)
+        if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+        controller.play()
+    }
+
+    override fun removeFromQueue(index: Int) {
+        val controller = mediaController ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        activeClip?.let { clip ->
+            activeClip = when {
+                index < clip.index -> clip.copy(index = clip.index - 1)
+                index > clip.index -> clip
+                else -> {
+                    // The looping song itself is going away; give the user's repeat mode back.
+                    loopSyncJob?.cancel()
+                    exoPlayer.repeatMode = clip.savedRepeatMode
+                    null
+                }
+            }
+        }
+        controller.removeMediaItem(index)
+    }
+
+    override fun moveQueueItem(from: Int, to: Int) {
+        val controller = mediaController ?: return
+        val count = controller.mediaItemCount
+        if (from !in 0 until count || to !in 0 until count || from == to) return
+        activeClip?.let { clip ->
+            val i = clip.index
+            val moved = when {
+                i == from -> to
+                from < i && to >= i -> i - 1
+                from > i && to <= i -> i + 1
+                else -> i
+            }
+            activeClip = clip.copy(index = moved)
+        }
+        controller.moveMediaItem(from, to)
+    }
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
     override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()

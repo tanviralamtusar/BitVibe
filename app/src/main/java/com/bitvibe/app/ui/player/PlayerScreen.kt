@@ -60,6 +60,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -178,6 +179,7 @@ fun PlayerContent(
     var openTool by remember { mutableStateOf<PlayerTool?>(null) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
     val sleepRemaining = rememberSleepRemaining(musicController)
     val sleepAtEndOfSong by musicController.sleepAtEndOfSong.collectAsStateWithLifecycle()
 
@@ -377,6 +379,16 @@ fun PlayerContent(
                     TrackInfo(song = song, direction = direction, speed = speed, loopMode = loopMode, modifier = Modifier.weight(1f))
                     Spacer(modifier = Modifier.width(12.dp))
                     GlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = "Queue",
+                        onClick = { showQueue = true },
+                        state = haze,
+                        enabled = song != null,
+                        size = 42.dp,
+                        iconSize = 22.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    GlassIconButton(
                         icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                         contentDescription = "Add to playlist",
                         onClick = { showAddToPlaylist = true },
@@ -488,6 +500,10 @@ fun PlayerContent(
             onToolChange = { openTool = it },
             onDismiss = { openTool = null }
         )
+    }
+
+    if (showQueue) {
+        QueueSheet(musicController = musicController, accent = accent, onDismiss = { showQueue = false })
     }
 
     if (showSleepTimer) {

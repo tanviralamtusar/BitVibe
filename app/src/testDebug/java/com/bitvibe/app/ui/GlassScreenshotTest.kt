@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.bitvibe.app.data.model.AudioFile
 import com.bitvibe.app.domain.player.EqBand
 import com.bitvibe.app.domain.player.MusicController
+import com.bitvibe.app.domain.player.QueueEntry
 import com.bitvibe.app.ui.glass.LocalBottomBarInset
 import com.bitvibe.app.ui.navigation.Screen
 import com.bitvibe.app.ui.player.PlayerContent
@@ -202,4 +203,8 @@ internal class FakeController(song: AudioFile?, playing: Boolean, position: Long
     override fun setSleepTimer(minutes: Int) {}
     override fun setSleepAtEndOfSong() {}
     override fun cancelSleepTimer() {}
+    override val queue = MutableStateFlow<List<QueueEntry>>(emptyList())
+    override fun skipToQueueItem(index: Int) {}
+    override fun removeFromQueue(index: Int) {}
+    override fun moveQueueItem(from: Int, to: Int) {}
 }
