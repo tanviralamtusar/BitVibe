@@ -26,8 +26,8 @@ Besides Flat, Bass+, Vocal and Rock, the player's Equalizer can save your own: s
 
 ## Display
 
-Settings → **Display size** makes everything in the app smaller or larger (Small, Default, Large,
-Extra large). **Keep screen on** stops the screen from turning off while the full player is open.
+Settings → **Display size** makes the app's screens and sheets smaller or larger (Small, Default,
+Large, Extra large); small pop-up dialogs keep their normal size. **Keep screen on** stops the screen from turning off while the full player is open.
 
 ## Library
 

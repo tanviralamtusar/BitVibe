@@ -70,11 +70,13 @@ class MainActivity : ComponentActivity() {
             val uiScale by settingsRepository.uiScale.collectAsStateWithLifecycle(initialValue = 1f)
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
             // Display size setting: scaling density grows text, icons and spacing together.
+            val scaledDensity = androidx.compose.ui.unit.Density(
+                density = baseDensity.density * uiScale,
+                fontScale = baseDensity.fontScale
+            )
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
-                    density = baseDensity.density * uiScale,
-                    fontScale = baseDensity.fontScale
-                )
+                androidx.compose.ui.platform.LocalDensity provides scaledDensity,
+                com.bitvibe.app.ui.theme.LocalScaledDensity provides scaledDensity.takeIf { uiScale != 1f }
             ) {
                 BitVibeTheme(amoled = themeMode == SettingsRepository.THEME_BLACK) {
                     com.bitvibe.app.ui.common.PermissionWrapper {
