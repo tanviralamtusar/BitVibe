@@ -60,6 +60,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Loop
@@ -176,6 +177,9 @@ fun PlayerContent(
 
     var openTool by remember { mutableStateOf<PlayerTool?>(null) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
+    val sleepRemaining = rememberSleepRemaining(musicController)
+    val sleepAtEndOfSong by musicController.sleepAtEndOfSong.collectAsStateWithLifecycle()
 
     val haze = remember { HazeState() }
     val dragY = remember { Animatable(0f) }
@@ -301,6 +305,8 @@ fun PlayerContent(
                     state = haze,
                     iconSize = 28.dp
                 )
+                // Balances the two buttons on the right so the title stays centred.
+                Spacer(modifier = Modifier.width(52.dp))
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "Now Playing",
@@ -315,7 +321,24 @@ fun PlayerContent(
                             color = Secondary
                         )
                     }
+                    val sleepStatus = when {
+                        sleepRemaining != null -> "Sleep in ${formatCountdown(sleepRemaining)}"
+                        sleepAtEndOfSong -> "Stops after this song"
+                        else -> null
+                    }
+                    if (sleepStatus != null) {
+                        Text(sleepStatus, style = MaterialTheme.typography.labelMedium, color = accent)
+                    }
                 }
+                GlassIconButton(
+                    icon = Icons.Filled.Bedtime,
+                    contentDescription = "Sleep timer",
+                    onClick = { showSleepTimer = true },
+                    state = haze,
+                    tint = if (sleepRemaining != null || sleepAtEndOfSong) accent else Color.White,
+                    iconSize = 20.dp
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 GlassIconButton(
                     icon = Icons.Filled.Share,
                     contentDescription = "Share song",
@@ -465,6 +488,10 @@ fun PlayerContent(
             onToolChange = { openTool = it },
             onDismiss = { openTool = null }
         )
+    }
+
+    if (showSleepTimer) {
+        SleepTimerSheet(musicController = musicController, accent = accent, onDismiss = { showSleepTimer = false })
     }
 
     val current = song

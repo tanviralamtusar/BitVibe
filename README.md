@@ -13,6 +13,12 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Sleep timer
+
+Tap the moon at the top of the player and pick 5 minutes to 1.5 hours, or **End of song**. The
+music fades out over the last 10 seconds and pauses; the time left shows under "Now Playing".
+Tap the moon again to change the timer or turn it off.
+
 ## Install on a phone
 
 Open the [Releases page](https://github.com/tanviralamtusar/BitVibe/releases), take the latest
