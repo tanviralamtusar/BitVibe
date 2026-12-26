@@ -31,6 +31,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -64,6 +66,18 @@ class MusicControllerImpl @Inject constructor(
     override val currentSong: StateFlow<AudioFile?> = _currentSong.asStateFlow()
 
     init {
+        // Keep the home-screen widget in step with what's playing.
+        scope.launch {
+            combine(_currentSong, _isPlaying) { song, playing -> song to playing }
+                .collectLatest { (song, playing) ->
+                    try {
+                        com.bitvibe.app.ui.widget.PlayerWidget.update(context, song, playing)
+                    } catch (e: Exception) {
+                        Log.w("MusicController", "Widget update failed", e)
+                    }
+                }
+        }
+
         val sessionToken = SessionToken(context, ComponentName(context, MusicService::class.java))
         mediaControllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         mediaControllerFuture?.addListener({
@@ -193,6 +207,8 @@ class MusicControllerImpl @Inject constructor(
     private var lastPositionSaveAt = 0L
     /** Saved equalizer levels, applied whenever the equalizer is (re)created. */
     private var savedEqLevels: Map<Int, Int> = emptyMap()
+    /** Play was pressed before the saved queue was restored; start it once it is. */
+    private var playAfterRestore = false
 
     private fun restoreState(controller: MediaController) {
         scope.launch {
@@ -225,10 +241,12 @@ class MusicControllerImpl @Inject constructor(
                 )
                 controller.prepare() // ready to resume, but don't start playing on its own
                 _currentPosition.value = if (start >= 0) saved.positionMs else 0L
+                if (playAfterRestore) controller.play()
             } catch (e: Exception) {
                 Log.e("MusicController", "Couldn't restore playback", e)
             } finally {
                 restoreDone = true
+                playAfterRestore = false
             }
         }
     }
@@ -393,7 +411,12 @@ class MusicControllerImpl @Inject constructor(
     }
 
     override fun togglePlayPause() {
-        val controller = mediaController ?: return
+        val controller = mediaController
+        if (controller == null || (controller.mediaItemCount == 0 && !restoreDone)) {
+            // E.g. the widget's play button started the app: play once the saved queue is back.
+            playAfterRestore = true
+            return
+        }
         if (controller.isPlaying) {
             controller.pause()
         } else {

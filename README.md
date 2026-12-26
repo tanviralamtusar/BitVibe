@@ -13,6 +13,22 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Home-screen widget
+
+Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: cover, title, artist, and
+previous / play-pause / next. Tap the widget itself to open the app. If BeatVibe isn't running,
+play starts it and continues the last queue.
+
+## Equalizer presets
+
+Besides Flat, Bass+, Vocal and Rock, the player's Equalizer can save your own: set the bands, tap
+**+ Save** and name it. Tap a saved preset to apply it; long-press it to delete it.
+
+## Display
+
+Settings → **Display size** makes everything in the app smaller or larger (Small, Default, Large,
+Extra large). **Keep screen on** stops the screen from turning off while the full player is open.
+
 ## Library
 
 The Library has Playlists, **Songs** (every song A–Z, with **Shuffle all**), Artists, Albums and
