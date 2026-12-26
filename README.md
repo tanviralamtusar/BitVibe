@@ -13,6 +13,12 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Picks up where you left off
+
+BeatVibe remembers the queue, the song you were on and where in it, plus speed, equalizer, shuffle
+and repeat. Open the app after a restart and it's ready to continue, paused, from the same spot.
+Songs deleted from the phone in the meantime are skipped.
+
 ## Queue
 
 Tap the queue button in the player (next to "Add to playlist") to see what's coming up, in the order it
