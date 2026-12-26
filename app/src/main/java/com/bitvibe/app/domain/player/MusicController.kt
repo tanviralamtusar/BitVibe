@@ -46,6 +46,21 @@ interface MusicController {
     val queueIndex: StateFlow<Int>
     val queueSize: StateFlow<Int>
 
+    /**
+     * The queue in the order it will play (shuffle order when shuffle is on). Each entry's
+     * [QueueEntry.index] is its position in the underlying list, used by the queue actions below.
+     */
+    val queue: StateFlow<List<QueueEntry>>
+
+    /** Jumps to the queue item at list position [index] and plays it. */
+    fun skipToQueueItem(index: Int)
+
+    /** Removes the queue item at list position [index]. */
+    fun removeFromQueue(index: Int)
+
+    /** Moves the queue item at list position [from] to [to]. */
+    fun moveQueueItem(from: Int, to: Int)
+
     val shuffleModeEnabled: StateFlow<Boolean>
     val repeatMode: StateFlow<Int> // Player.REPEAT_MODE_OFF, ONE, ALL
 
@@ -68,6 +83,8 @@ interface MusicController {
     val equalizerBands: StateFlow<List<EqBand>>
     fun setBandLevel(bandId: Int, level: Int)
 }
+
+data class QueueEntry(val index: Int, val song: AudioFile)
 
 data class EqBand(
     val id: Int,

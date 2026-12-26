@@ -18,7 +18,7 @@ android {
         targetSdk = 35
         // CI passes -PversionCode=<run number> so every release installs over the previous one.
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "1.2.0"
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

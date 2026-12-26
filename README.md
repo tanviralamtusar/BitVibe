@@ -13,6 +13,12 @@ Home), to open its menu: **Play next**, **Add to queue**, **Add to playlist**, *
 **Song info**. Inside a playlist the menu also has **Remove from playlist**. With shuffle on, the
 player chooses where a "Play next" song lands in the shuffled order.
 
+## Queue
+
+Tap the queue button in the player (next to "Add to playlist") to see what's coming up, in the order it
+will play. Tap a song to jump to it, ✕ to remove it, and drag ≡ to move it. With shuffle on the list
+shows the shuffled order, and reordering is off until you turn shuffle off.
+
 ## Sleep timer
 
 Tap the moon at the top of the player and pick 5 minutes to 1.5 hours, or **End of song**. The
