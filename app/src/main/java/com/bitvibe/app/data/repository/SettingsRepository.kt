@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -51,7 +52,28 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { settings -> settings[SKIPPED_UPDATE_BUILD_KEY] = build }
     }
     
+    private val UI_SCALE_KEY = floatPreferencesKey("ui_scale")
+    private val KEEP_SCREEN_ON_KEY = booleanPreferencesKey("keep_screen_on")
+
+    /** Multiplies the size of everything on screen (text, icons, spacing). 1 = the phone's own size. */
+    val uiScale: Flow<Float> = context.dataStore.data
+        .map { preferences -> preferences[UI_SCALE_KEY] ?: 1f }
+
+    suspend fun setUiScale(scale: Float) {
+        context.dataStore.edit { settings -> settings[UI_SCALE_KEY] = scale }
+    }
+
+    /** Keep the screen from turning off while the full player is open. */
+    val keepScreenOn: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[KEEP_SCREEN_ON_KEY] ?: false }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.dataStore.edit { settings -> settings[KEEP_SCREEN_ON_KEY] = enabled }
+    }
+
     companion object {
+        /** Display size choices offered in Settings. */
+        val UI_SCALES = listOf(0.85f to "Small", 1f to "Default", 1.15f to "Large", 1.3f to "Extra large")
         const val THEME_SYSTEM = 0
         const val THEME_LIGHT = 1
         const val THEME_DARK = 2

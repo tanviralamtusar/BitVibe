@@ -33,6 +33,9 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     var showThemeDialog by remember { mutableStateOf(false) }
     var showEqDialog by remember { mutableStateOf(false) }
+    var showScaleDialog by remember { mutableStateOf(false) }
+    val uiScale by viewModel.uiScale.collectAsStateWithLifecycle()
+    val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
 
     // BitVibe is a dark-only design; older "System"/"Light" values fall back to Dark.
     val themeLabel = if (themeMode == SettingsRepository.THEME_BLACK) "Black (AMOLED)" else "Dark"
@@ -73,6 +76,20 @@ fun SettingsScreen(
                 title = "Theme",
                 subtitle = themeLabel,
                 onClick = { showThemeDialog = true }
+            )
+            SettingsItem(
+                icon = Icons.Outlined.FormatSize,
+                title = "Display size",
+                subtitle = SettingsRepository.UI_SCALES.firstOrNull { it.first == uiScale }?.second
+                    ?: "${(uiScale * 100).toInt()}%",
+                onClick = { showScaleDialog = true }
+            )
+            SettingsSwitchItem(
+                icon = Icons.Outlined.LightMode,
+                title = "Keep screen on",
+                subtitle = "While the full player is open",
+                checked = keepScreenOn,
+                onCheckedChange = { viewModel.setKeepScreenOn(it) }
             )
             SettingsItem(
                 icon = Icons.Outlined.Equalizer,
@@ -127,6 +144,19 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showScaleDialog) {
+        ChoiceDialog(
+            title = "Display size",
+            options = SettingsRepository.UI_SCALES,
+            selected = uiScale,
+            onSelect = {
+                viewModel.setUiScale(it)
+                showScaleDialog = false
+            },
+            onDismiss = { showScaleDialog = false }
+        )
     }
 
     if (showThemeDialog) {
@@ -254,6 +284,44 @@ private fun SettingsSwitchItem(
             )
         )
     }
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White) },
+        text = {
+            Column {
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelect(value) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selected == value,
+                            onClick = { onSelect(value) },
+                            colors = RadioButtonDefaults.colors(selectedColor = BitVibeCyan, unselectedColor = TextGrey)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = BitVibeCyan) } }
+    )
 }
 
 @Composable

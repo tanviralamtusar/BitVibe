@@ -2,6 +2,9 @@ package com.bitvibe.app.ui.player
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.bitvibe.app.data.art.AlbumArt
 import com.bitvibe.app.data.art.ArtPalette
 import com.bitvibe.app.data.model.AudioFile
@@ -16,8 +19,13 @@ import javax.inject.Inject
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val waveforms: WaveformRepository
+    private val waveforms: WaveformRepository,
+    settingsRepository: com.bitvibe.app.data.repository.SettingsRepository
 ) : ViewModel() {
+
+    /** "Keep screen on" from Settings, applied while the full player is showing. */
+    val keepScreenOn: kotlinx.coroutines.flow.StateFlow<Boolean> = settingsRepository.keepScreenOn
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val accentCache = mutableMapOf<Long, Int?>()
 

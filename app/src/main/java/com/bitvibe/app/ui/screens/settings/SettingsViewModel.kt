@@ -27,6 +27,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val uiScale = settingsRepository.uiScale
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1f)
+
+    fun setUiScale(scale: Float) {
+        viewModelScope.launch { settingsRepository.setUiScale(scale) }
+    }
+
+    val keepScreenOn = settingsRepository.keepScreenOn
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setKeepScreenOn(enabled) }
+    }
+
     val autoUpdate = settingsRepository.autoUpdate
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 

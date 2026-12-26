@@ -67,11 +67,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by settingsRepository.themeMode
                 .collectAsStateWithLifecycle(initialValue = SettingsRepository.THEME_DARK)
-            BitVibeTheme(amoled = themeMode == SettingsRepository.THEME_BLACK) {
-                com.bitvibe.app.ui.common.PermissionWrapper {
-                    MainApp(musicController)
+            val uiScale by settingsRepository.uiScale.collectAsStateWithLifecycle(initialValue = 1f)
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            // Display size setting: scaling density grows text, icons and spacing together.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density * uiScale,
+                    fontScale = baseDensity.fontScale
+                )
+            ) {
+                BitVibeTheme(amoled = themeMode == SettingsRepository.THEME_BLACK) {
+                    com.bitvibe.app.ui.common.PermissionWrapper {
+                        MainApp(musicController)
+                    }
+                    com.bitvibe.app.ui.common.UpdatePrompt(updateManager)
                 }
-                com.bitvibe.app.ui.common.UpdatePrompt(updateManager)
             }
         }
     }
