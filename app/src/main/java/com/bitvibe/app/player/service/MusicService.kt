@@ -62,8 +62,10 @@ class MusicService : MediaSessionService() {
 
     override fun onDestroy() {
         player.removeListener(modeListener)
+        // The player is app-wide (shared with the app's controller), so it isn't released here:
+        // releasing it would leave the app without a working player until the process died. The
+        // queue stays, and the app reconnects to a fresh service on its next command.
         mediaSession?.run {
-            player.release()
             release()
             mediaSession = null
         }

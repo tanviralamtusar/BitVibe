@@ -38,6 +38,14 @@ Settings → **Library**:
 - **Ignore short tracks** leaves out tracks shorter than a chosen length (default 10 seconds), such as ringtones and notification sounds.
 - **Ignore video tracks** (on by default) leaves out files that are really videos.
 
+## Background playback
+
+Music keeps playing with the screen off or the app closed, from a media notification. Some phones
+still cut background apps off to save battery: Settings → **Play in the background** asks Android to
+exempt BeatVibe from battery optimization. On Xiaomi, Oppo and Vivo phones, also allow Autostart
+in App info. If the playback service is stopped (for example after pausing and swiping the app
+away), the app reconnects to it on the next tap, and the queue is still there.
+
 ## Battery and memory
 
 Settings → **Battery saver** turns off the live glass blur and the slowly drifting player
