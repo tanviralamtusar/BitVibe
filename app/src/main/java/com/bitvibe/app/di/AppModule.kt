@@ -35,6 +35,7 @@ abstract class AppModule {
         
         @Provides
         @Singleton
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun provideExoPlayer(@ApplicationContext context: Context): androidx.media3.exoplayer.ExoPlayer {
             val audioAttributes = androidx.media3.common.AudioAttributes.Builder()
                 .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
