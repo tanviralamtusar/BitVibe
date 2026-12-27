@@ -39,3 +39,12 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Shrink and optimize, but keep class names: crash reports stay readable without a mapping
+# file, and nothing that looks a class up by name can break.
+-dontobfuscate
+
+# DataStore 1.0 stores settings in protobuf messages whose fields R8 full mode could strip.
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    <fields>;
+}
