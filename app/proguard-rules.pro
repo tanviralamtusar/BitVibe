@@ -19,3 +19,23 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# ── BeatVibe ──
+# Keep line numbers so crash reports still point at real code.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# NewPipeExtractor (YouTube search/download) reads YouTube's player JavaScript with Mozilla
+# Rhino, which loads classes by reflection. Keep both libraries whole.
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.**
+-dontwarn javax.script.**
+-dontwarn java.beans.**
+-dontwarn org.ietf.jgss.**
+-dontwarn jdk.dynalink.**
+
+# The YouTube player talks to its WebView through @JavascriptInterface methods.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

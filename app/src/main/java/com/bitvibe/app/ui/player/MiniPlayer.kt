@@ -71,11 +71,10 @@ fun MiniPlayer(
 ) {
     val currentSong by musicController.currentSong.collectAsStateWithLifecycle()
     val isPlaying by musicController.isPlaying.collectAsStateWithLifecycle()
-    val reported by musicController.currentPosition.collectAsStateWithLifecycle()
     val speed by musicController.playbackSpeed.collectAsStateWithLifecycle()
 
     val song = currentSong ?: return
-    val position by rememberSmoothPosition(reported, isPlaying, speed, song.duration)
+    val position by rememberSmoothPosition(musicController.currentPosition, isPlaying, speed, song.duration)
     val shape = RoundedCornerShape(24.dp)
 
     Row(

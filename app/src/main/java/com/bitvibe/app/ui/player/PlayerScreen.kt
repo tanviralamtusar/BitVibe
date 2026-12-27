@@ -171,7 +171,6 @@ fun PlayerContent(
 ) {
     val song by musicController.currentSong.collectAsStateWithLifecycle()
     val isPlaying by musicController.isPlaying.collectAsStateWithLifecycle()
-    val position by musicController.currentPosition.collectAsStateWithLifecycle()
     val loopStart by musicController.loopStart.collectAsStateWithLifecycle()
     val loopEnd by musicController.loopEnd.collectAsStateWithLifecycle()
     val loopMode by musicController.loopMode.collectAsStateWithLifecycle()
@@ -193,7 +192,8 @@ fun PlayerContent(
     val dragY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    val smoothPosition by rememberSmoothPosition(position, isPlaying, speed, song?.duration ?: 0L)
+    // Read only by the seek bar, so the rest of the player doesn't recompose every frame.
+    val smoothPosition = rememberSmoothPosition(musicController.currentPosition, isPlaying, speed, song?.duration ?: 0L)
     // Which way the last song change went, so the title slides the same way as the swipe/skip.
     val lastIndex = remember { intArrayOf(queueIndex) }
     val direction = remember(queueIndex) {
@@ -409,7 +409,7 @@ fun PlayerContent(
 
                 WaveSeekBar(
                     levels = levels,
-                    positionMs = smoothPosition,
+                    positionMs = { smoothPosition.value },
                     durationMs = song?.duration ?: 0L,
                     loopStartMs = loopStart,
                     loopEndMs = loopEnd,

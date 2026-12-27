@@ -39,7 +39,7 @@ import com.bitvibe.app.ui.theme.TextGrey
 @Composable
 fun WaveSeekBar(
     levels: FloatArray?,
-    positionMs: Long,
+    positionMs: () -> Long,
     durationMs: Long,
     loopStartMs: Long?,
     loopEndMs: Long?,
@@ -52,8 +52,9 @@ fun WaveSeekBar(
     val duration = durationMs.coerceAtLeast(1L)
     var scrub by remember { mutableFloatStateOf(-1f) }
     val isScrubbing = scrub >= 0f
-    val progress = if (isScrubbing) scrub else (positionMs.toFloat() / duration).coerceIn(0f, 1f)
-    val shownPosition = if (isScrubbing) (scrub * duration).toLong() else positionMs
+    val position = positionMs()
+    val progress = if (isScrubbing) scrub else (position.toFloat() / duration).coerceIn(0f, 1f)
+    val shownPosition = if (isScrubbing) (scrub * duration).toLong() else position
     val textMeasurer = rememberTextMeasurer()
     val idleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
     val labelStyle = TextStyle(color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)

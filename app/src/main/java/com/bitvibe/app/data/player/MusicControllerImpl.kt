@@ -610,13 +610,19 @@ class MusicControllerImpl @Inject constructor(
                         }
                     }
                 }
-                // Adaptive polling: fast only for the fallback loop, otherwise just UI updates
-                val pollingDelay = when {
-                    !playing -> 250L
-                    _loopMode.value && activeClip == null && _loopEnd.value != null -> 20L
-                    else -> 100L
+                // Adaptive polling: fast only for the fallback loop, 10x a second while a screen
+                // shows the position, and once a second otherwise (app in the background).
+                val fallbackLoopArmed = _loopMode.value && activeClip == null && _loopEnd.value != null
+                when {
+                    // Paused: nothing moves, so just wake up when playback starts (or after a second).
+                    !playing -> {
+                        kotlinx.coroutines.delay(250L)
+                        kotlinx.coroutines.withTimeoutOrNull(750L) { _isPlaying.first { it } }
+                    }
+                    fallbackLoopArmed -> kotlinx.coroutines.delay(20L)
+                    _currentPosition.subscriptionCount.value > 0 -> kotlinx.coroutines.delay(100L)
+                    else -> kotlinx.coroutines.delay(1_000L)
                 }
-                kotlinx.coroutines.delay(pollingDelay)
             }
         }
     }
