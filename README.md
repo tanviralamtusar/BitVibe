@@ -38,6 +38,13 @@ Settings → **Library**:
 - **Ignore short tracks** leaves out tracks shorter than a chosen length (default 10 seconds), such as ringtones and notification sounds.
 - **Ignore video tracks** (on by default) leaves out files that are really videos.
 
+## Battery and memory
+
+Settings → **Battery saver** turns off the live glass blur and the slowly drifting player
+background, using a frosted tint instead. It turns on by itself while the phone's own battery
+saver is on. The app also keeps less in memory: small covers behind the player's blur, 16-bit
+thumbnails, a smaller picture cache, and at most 30 s of audio buffered ahead.
+
 ## Display
 
 Settings → **Display size** makes the app's screens and sheets smaller or larger (Small, Default,

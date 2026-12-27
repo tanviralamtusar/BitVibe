@@ -100,6 +100,16 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { settings -> settings[IGNORE_VIDEO_KEY] = enabled }
     }
 
+    private val BATTERY_SAVER_KEY = booleanPreferencesKey("battery_saver")
+
+    /** Turns off live blur and moving backgrounds (also happens by itself in the phone's battery saver). */
+    val batterySaver: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[BATTERY_SAVER_KEY] ?: false }
+
+    suspend fun setBatterySaver(enabled: Boolean) {
+        context.dataStore.edit { settings -> settings[BATTERY_SAVER_KEY] = enabled }
+    }
+
     companion object {
         /** Short-track cut-offs offered in Settings, in seconds. */
         val MIN_TRACK_CHOICES = listOf(0 to "Off", 5 to "5 seconds", 10 to "10 seconds", 15 to "15 seconds", 30 to "30 seconds", 60 to "1 minute")

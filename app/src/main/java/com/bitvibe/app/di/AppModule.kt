@@ -46,6 +46,15 @@ abstract class AppModule {
                 .setHandleAudioBecomingNoisy(true)
                 // Keeps the CPU awake while playing with the screen off (also lets the sleep timer fire on time).
                 .setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
+                // Music is local files, so a big read-ahead buys nothing: buffer up to 30 s or
+                // 4 MB instead of the default 50 s / ~13 MB.
+                .setLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(15_000, 30_000, 1_000, 2_000)
+                        .setTargetBufferBytes(4 * 1024 * 1024)
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build()
+                )
                 .build()
         }
 

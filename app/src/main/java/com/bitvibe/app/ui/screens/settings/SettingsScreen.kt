@@ -42,6 +42,8 @@ fun SettingsScreen(
     var showScaleDialog by remember { mutableStateOf(false) }
     val uiScale by viewModel.uiScale.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val batterySaver by viewModel.batterySaver.collectAsStateWithLifecycle()
+    val systemPowerSave = com.bitvibe.app.ui.glass.rememberSystemPowerSave()
     val songCount by viewModel.songCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
@@ -115,6 +117,14 @@ fun SettingsScreen(
                 subtitle = "While the full player is open",
                 checked = keepScreenOn,
                 onCheckedChange = { viewModel.setKeepScreenOn(it) }
+            )
+            SettingsSwitchItem(
+                icon = Icons.Outlined.BatterySaver,
+                title = "Battery saver",
+                subtitle = if (systemPowerSave && !batterySaver) "On now because the phone's battery saver is on"
+                    else "No live blur or moving backgrounds. Turns on by itself with the phone's battery saver",
+                checked = batterySaver,
+                onCheckedChange = { viewModel.setBatterySaver(it) }
             )
             SettingsItem(
                 icon = Icons.Outlined.Equalizer,
