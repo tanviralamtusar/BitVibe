@@ -139,7 +139,7 @@ fun ExploreScreen(
                 }
             }
 
-            items(filteredFiles) { audio ->
+            items(filteredFiles, key = { it.id }) { audio ->
                 SearchResultItem(
                     audio = audio,
                     onClick = { viewModel.playSong(audio, filteredFiles) },

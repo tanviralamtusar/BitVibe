@@ -171,7 +171,6 @@ fun PlayerContent(
 ) {
     val song by musicController.currentSong.collectAsStateWithLifecycle()
     val isPlaying by musicController.isPlaying.collectAsStateWithLifecycle()
-    val position by musicController.currentPosition.collectAsStateWithLifecycle()
     val loopStart by musicController.loopStart.collectAsStateWithLifecycle()
     val loopEnd by musicController.loopEnd.collectAsStateWithLifecycle()
     val loopMode by musicController.loopMode.collectAsStateWithLifecycle()
@@ -193,7 +192,8 @@ fun PlayerContent(
     val dragY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    val smoothPosition by rememberSmoothPosition(position, isPlaying, speed, song?.duration ?: 0L)
+    // Read only by the seek bar, so the rest of the player doesn't recompose every frame.
+    val smoothPosition = rememberSmoothPosition(musicController.currentPosition, isPlaying, speed, song?.duration ?: 0L)
     // Which way the last song change went, so the title slides the same way as the swipe/skip.
     val lastIndex = remember { intArrayOf(queueIndex) }
     val direction = remember(queueIndex) {
@@ -258,9 +258,14 @@ fun PlayerContent(
         Box(modifier = Modifier.fillMaxSize().hazeSource(haze)) {
             AmbientBackground(accent = accent, animated = animatedBackdrop && isPlaying, modifier = Modifier.fillMaxSize())
             // A huge blurred copy of the cover fills the screen with its colours (needs Android 12+).
-            song?.albumArtUri?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }?.let { art ->
+            // It's blurred beyond recognition, so a small copy looks the same and saves ~10 MB of
+            // memory over a full-screen one; battery saver skips the blur pass entirely.
+            val lowPower = com.bitvibe.app.ui.glass.LocalLowPower.current
+            song?.albumArtUri?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !lowPower }?.let { art ->
                 AsyncImage(
-                    model = art,
+                    model = remember(art) {
+                        coil.request.ImageRequest.Builder(context).data(art).size(BACKDROP_ART_PX).build()
+                    },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -409,7 +414,7 @@ fun PlayerContent(
 
                 WaveSeekBar(
                     levels = levels,
-                    positionMs = smoothPosition,
+                    positionMs = { smoothPosition.value },
                     durationMs = song?.duration ?: 0L,
                     loopStartMs = loopStart,
                     loopEndMs = loopEnd,
@@ -851,3 +856,6 @@ private fun ToolButton(
         }
     }
 }
+
+/** Size of the cover copy behind the player's blur; more detail is lost in the blur anyway. */
+private const val BACKDROP_ART_PX = 160

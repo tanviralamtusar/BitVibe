@@ -78,6 +78,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setUiScale(scale) }
     }
 
+    val batterySaver = settingsRepository.batterySaver
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setBatterySaver(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBatterySaver(enabled) }
+    }
+
     val keepScreenOn = settingsRepository.keepScreenOn
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 

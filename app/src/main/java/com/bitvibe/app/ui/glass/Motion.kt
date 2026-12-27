@@ -1,6 +1,11 @@
 package com.bitvibe.app.ui.glass
 
 import android.os.SystemClock
+import kotlinx.coroutines.flow.StateFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
@@ -114,22 +119,27 @@ fun Modifier.pressClick(
  * Seeks and loop jumps (big differences) are taken as they are.
  */
 @Composable
-fun rememberSmoothPosition(reported: Long, playing: Boolean, speed: Float, durationMs: Long): State<Long> {
-    val shown = remember { mutableLongStateOf(reported) }
-    val latest by rememberUpdatedState(reported)
-    LaunchedEffect(reported, playing, speed) {
-        val base = reported
-        val baseAt = SystemClock.uptimeMillis()
-        // Never step backwards by a hair when a report lands slightly behind the extrapolation.
-        if (!playing || abs(shown.longValue - base) > 400L || base > shown.longValue) shown.longValue = base
-        if (!playing) return@LaunchedEffect
-        while (true) {
-            withFrameMillis { }
-            val ahead = base + ((SystemClock.uptimeMillis() - baseAt) * speed).toLong()
-            // Don't run more than one report interval ahead of the player.
-            val next = ahead.coerceAtMost(latest + 250L).coerceAtMost(durationMs.coerceAtLeast(0L))
-            if (next > shown.longValue) shown.longValue = next
-        }
+fun rememberSmoothPosition(reported: StateFlow<Long>, playing: Boolean, speed: Float, durationMs: Long): State<Long> {
+    // The reports are collected here rather than as composition state, so a new report doesn't
+    // recompose the caller; only whoever reads the returned State updates.
+    val shown = remember { mutableLongStateOf(reported.value) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Only listen while the app is on screen, so the player can slow its position updates
+    // down in the background.
+    LaunchedEffect(reported, playing, speed, durationMs, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { reported.collectLatest { base ->
+            val baseAt = SystemClock.uptimeMillis()
+            // Never step backwards by a hair when a report lands slightly behind the extrapolation.
+            if (!playing || abs(shown.longValue - base) > 400L || base > shown.longValue) shown.longValue = base
+            if (!playing) return@collectLatest
+            while (true) {
+                withFrameMillis { }
+                val ahead = base + ((SystemClock.uptimeMillis() - baseAt) * speed).toLong()
+                // Don't run more than one report interval ahead of the player.
+                val next = ahead.coerceAtMost(reported.value + 250L).coerceAtMost(durationMs.coerceAtLeast(0L))
+                if (next > shown.longValue) shown.longValue = next
+            }
+        } }
     }
     return shown
 }

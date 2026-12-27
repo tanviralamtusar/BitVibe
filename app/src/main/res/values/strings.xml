@@ -1,8 +1,12 @@
 <resources>
     <string name="app_name">BeatVibe</string>
-    <string name="widget_description">Now playing, with play, pause, next and previous</string>
+    <string name="widget_description">Now playing, with play, skip, seek, repeat and shuffle</string>
     <string name="widget_idle">Tap play to continue</string>
     <string name="widget_previous">Previous song</string>
     <string name="widget_next">Next song</string>
     <string name="widget_play_pause">Play or pause</string>
+    <string name="widget_repeat">Repeat</string>
+    <string name="widget_shuffle">Shuffle</string>
+    <string name="widget_rewind">Back 10 seconds</string>
+    <string name="widget_forward">Forward 10 seconds</string>
 </resources>

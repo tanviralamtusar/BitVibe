@@ -5,7 +5,7 @@
     android:previewLayout="@layout/widget_player"
     android:minWidth="250dp"
     android:minHeight="56dp"
-    android:minResizeWidth="180dp"
+    android:minResizeWidth="250dp"
     android:minResizeHeight="56dp"
     android:resizeMode="horizontal"
     android:targetCellWidth="4"

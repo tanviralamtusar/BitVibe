@@ -21,6 +21,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import android.widget.Toast
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.bitvibe.app.domain.repository.MusicFolder
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -42,6 +52,14 @@ fun SettingsScreen(
     var showScaleDialog by remember { mutableStateOf(false) }
     val uiScale by viewModel.uiScale.collectAsStateWithLifecycle()
     val keepScreenOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val batterySaver by viewModel.batterySaver.collectAsStateWithLifecycle()
+    val systemPowerSave = com.bitvibe.app.ui.glass.rememberSystemPowerSave()
+    // Re-checked whenever the screen comes back, e.g. after the system dialog closes.
+    var backgroundAllowed by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        backgroundAllowed = isIgnoringBatteryOptimizations(context)
+    }
     val songCount by viewModel.songCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
@@ -51,7 +69,6 @@ fun SettingsScreen(
     var showShortTracksDialog by remember { mutableStateOf(false) }
 
     // Say how many songs a rescan found once it finishes.
-    val context = LocalContext.current
     var wasScanning by remember { mutableStateOf(false) }
     var rescanRequested by remember { mutableStateOf(false) }
     LaunchedEffect(scanning) {
@@ -116,11 +133,32 @@ fun SettingsScreen(
                 checked = keepScreenOn,
                 onCheckedChange = { viewModel.setKeepScreenOn(it) }
             )
+            SettingsSwitchItem(
+                icon = Icons.Outlined.BatterySaver,
+                title = "Battery saver",
+                subtitle = if (systemPowerSave && !batterySaver) "On now because the phone's battery saver is on"
+                    else "No live blur or moving backgrounds. Turns on by itself with the phone's battery saver",
+                checked = batterySaver,
+                onCheckedChange = { viewModel.setBatterySaver(it) }
+            )
             SettingsItem(
                 icon = Icons.Outlined.Equalizer,
                 title = "Equalizer",
                 subtitle = "Adjust audio output",
                 onClick = { showEqDialog = true }
+            )
+        }
+
+        SettingsGroup(title = "Background playback") {
+            SettingsItem(
+                icon = Icons.Outlined.BatteryChargingFull,
+                title = "Play in the background",
+                subtitle = if (backgroundAllowed) {
+                    "Allowed: music keeps playing with the screen off. On Xiaomi, Oppo or Vivo phones also allow Autostart in App info"
+                } else {
+                    "Battery optimization may stop the music in the background. Tap to allow"
+                },
+                onClick = { openBackgroundSettings(context, backgroundAllowed) }
             )
         }
 
@@ -263,6 +301,36 @@ fun SettingsScreen(
         EqualizerDialog(
             onDismiss = { showEqDialog = false }
         )
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return power.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+/**
+ * Asks Android to exempt the app from battery optimization; once it is, opens App info instead,
+ * where phone makers put their own extra switches (Autostart, per-app battery saver).
+ */
+@SuppressLint("BatteryLife")
+private fun openBackgroundSettings(context: Context, alreadyAllowed: Boolean) {
+    val packageUri = Uri.parse("package:${context.packageName}")
+    val intents = buildList {
+        if (!alreadyAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            add(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri))
+            add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+    }
+    for (intent in intents) {
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (e: ActivityNotFoundException) {
+            // Some phones lack a screen; try the next one.
+        }
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -81,9 +82,11 @@ fun Modifier.glass(
     blur: Dp = GlassDefaults.Blur,
 ): Modifier {
     val clipped = this.clip(shape)
-    val blurred = if (state != null) {
+    // Live blur re-renders the content behind it every frame; battery saver uses the frosted tint.
+    val blurState = state.takeUnless { LocalLowPower.current }
+    val blurred = if (blurState != null) {
         clipped.hazeEffect(
-            state = state,
+            state = blurState,
             style = HazeStyle(
                 backgroundColor = MaterialTheme.colorScheme.background,
                 tint = HazeTint(tint),
@@ -148,18 +151,21 @@ fun AmbientBackground(
     val second = lerp(animatedAccent, brand, 0.55f)
     val deep = lerp(animatedAccent, Color(0xFF2A1B5E), 0.6f)
 
-    val phase = if (animated) {
+    // The drifting phase is read only while drawing, so the animation redraws the canvas without
+    // recomposing anything. Battery saver keeps the light still.
+    val phaseState: State<Float>? = if (animated && !LocalLowPower.current) {
         val transition = rememberInfiniteTransition(label = "ambient")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = (2 * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart),
             label = "phase"
-        ).value
-    } else 0.6f
+        )
+    } else null
 
     Box(modifier = modifier.background(base)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val phase = phaseState?.value ?: 0.6f
             val w = size.width
             val h = size.height
             val r = maxOf(w, h)

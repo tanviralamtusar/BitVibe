@@ -15,9 +15,14 @@ player chooses where a "Play next" song lands in the shuffled order.
 
 ## Home-screen widget
 
-Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: cover, title, artist, and
-previous / play-pause / next. Tap the widget itself to open the app. If BeatVibe isn't running,
-play starts it and continues the last queue.
+Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: round cover, title, the
+song's place in the queue ("12/340") with artist and album, and repeat / previous / back 10 s /
+play-pause / forward 10 s / next / shuffle. Repeat and shuffle are dim when off; repeat shows a 1
+when repeating one song. Tap the widget itself to open the app. If BeatVibe isn't running, play
+starts it and continues the last queue.
+
+The media notification (and lock screen) also has shuffle and repeat buttons next to
+previous / play-pause / next.
 
 ## Equalizer presets
 
@@ -32,6 +37,21 @@ Settings → **Library**:
 - **Music folders** lists every folder with songs; untick one to leave it out. New folders are included automatically.
 - **Ignore short tracks** leaves out tracks shorter than a chosen length (default 10 seconds), such as ringtones and notification sounds.
 - **Ignore video tracks** (on by default) leaves out files that are really videos.
+
+## Background playback
+
+Music keeps playing with the screen off or the app closed, from a media notification. Some phones
+still cut background apps off to save battery: Settings → **Play in the background** asks Android to
+exempt BeatVibe from battery optimization. On Xiaomi, Oppo and Vivo phones, also allow Autostart
+in App info. If the playback service is stopped (for example after pausing and swiping the app
+away), the app reconnects to it on the next tap, and the queue is still there.
+
+## Battery and memory
+
+Settings → **Battery saver** turns off the live glass blur and the slowly drifting player
+background, using a frosted tint instead. It turns on by itself while the phone's own battery
+saver is on. The app also keeps less in memory: small covers behind the player's blur, 16-bit
+thumbnails, a smaller picture cache, and at most 30 s of audio buffered ahead.
 
 ## Display
 

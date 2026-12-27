@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
             val themeMode by settingsRepository.themeMode
                 .collectAsStateWithLifecycle(initialValue = SettingsRepository.THEME_DARK)
             val uiScale by settingsRepository.uiScale.collectAsStateWithLifecycle(initialValue = 1f)
+            val batterySaver by settingsRepository.batterySaver.collectAsStateWithLifecycle(initialValue = false)
+            val systemPowerSave = com.bitvibe.app.ui.glass.rememberSystemPowerSave()
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
             // Display size setting: scaling density grows text, icons and spacing together.
             val scaledDensity = androidx.compose.ui.unit.Density(
@@ -76,7 +78,8 @@ class MainActivity : ComponentActivity() {
             )
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides scaledDensity,
-                com.bitvibe.app.ui.theme.LocalScaledDensity provides scaledDensity.takeIf { uiScale != 1f }
+                com.bitvibe.app.ui.theme.LocalScaledDensity provides scaledDensity.takeIf { uiScale != 1f },
+                com.bitvibe.app.ui.glass.LocalLowPower provides (batterySaver || systemPowerSave)
             ) {
                 BitVibeTheme(amoled = themeMode == SettingsRepository.THEME_BLACK) {
                     com.bitvibe.app.ui.common.PermissionWrapper {

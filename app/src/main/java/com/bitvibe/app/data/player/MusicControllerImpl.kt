@@ -66,28 +66,7 @@ class MusicControllerImpl @Inject constructor(
     override val currentSong: StateFlow<AudioFile?> = _currentSong.asStateFlow()
 
     init {
-        // Keep the home-screen widget in step with what's playing.
-        scope.launch {
-            combine(_currentSong, _isPlaying) { song, playing -> song to playing }
-                .collectLatest { (song, playing) ->
-                    try {
-                        com.bitvibe.app.ui.widget.PlayerWidget.update(context, song, playing)
-                    } catch (e: Exception) {
-                        Log.w("MusicController", "Widget update failed", e)
-                    }
-                }
-        }
-
-        val sessionToken = SessionToken(context, ComponentName(context, MusicService::class.java))
-        mediaControllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
-        mediaControllerFuture?.addListener({
-            try {
-                mediaController = mediaControllerFuture?.get()
-                setupController()
-            } catch (e: Exception) {
-                Log.e("MusicController", "Error getting media controller", e)
-            }
-        }, MoreExecutors.directExecutor())
+        connect()
         
         // Also add listener directly to ExoPlayer for audio session
         exoPlayer.addListener(object : Player.Listener {
@@ -124,8 +103,44 @@ class MusicControllerImpl @Inject constructor(
         })
     }
 
+    /**
+     * Connects to the playback service (starting it if needed). The service can stop while the
+     * app process lives on, e.g. after a pause and a swipe from recents; the connection then
+     * drops, and the next command reconnects through here.
+     */
+    private fun connect() {
+        if (mediaControllerFuture != null) return
+        val sessionToken = SessionToken(context, ComponentName(context, MusicService::class.java))
+        val future = MediaController.Builder(context, sessionToken)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    Log.i("MusicController", "Playback service disconnected; will reconnect on next use")
+                    if (mediaController === controller) {
+                        mediaController = null
+                        mediaControllerFuture = null
+                        _isPlaying.value = false
+                    }
+                    controller.release()
+                }
+            })
+            .buildAsync()
+        mediaControllerFuture = future
+        future.addListener({
+            try {
+                mediaController = future.get()
+                setupController()
+            } catch (e: Exception) {
+                Log.e("MusicController", "Error getting media controller", e)
+                if (mediaControllerFuture === future) mediaControllerFuture = null
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    /** The connected controller, or null while (re)connecting; a null also starts a reconnect. */
+    private fun liveController(): MediaController? = mediaController ?: run { connect(); null }
+
     private fun setupController() {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         
         // Listener for events
         controller.addListener(object : Player.Listener {
@@ -241,11 +256,15 @@ class MusicControllerImpl @Inject constructor(
                 )
                 controller.prepare() // ready to resume, but don't start playing on its own
                 _currentPosition.value = if (start >= 0) saved.positionMs else 0L
-                if (playAfterRestore) controller.play()
             } catch (e: Exception) {
                 Log.e("MusicController", "Couldn't restore playback", e)
             } finally {
                 restoreDone = true
+                // Play was pressed while (re)connecting: start whatever is queued now.
+                if (playAfterRestore && controller.mediaItemCount > 0) {
+                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+                    controller.play()
+                }
                 playAfterRestore = false
             }
         }
@@ -360,7 +379,7 @@ class MusicControllerImpl @Inject constructor(
             ?: listOf(audioFile)
         val startIndex = items.indexOfFirst { it.id == audioFile.id }
 
-        val controller = mediaController
+        val controller = liveController()
         if (controller == null) {
             pendingAction = { play(audioFile, queue) }
             return
@@ -386,7 +405,7 @@ class MusicControllerImpl @Inject constructor(
     override fun addToQueue(audioFile: AudioFile) = enqueue(audioFile, next = false)
 
     private fun enqueue(audioFile: AudioFile, next: Boolean) {
-        val controller = mediaController
+        val controller = liveController()
         if (controller == null) {
             pendingAction = { enqueue(audioFile, next) }
             return
@@ -411,7 +430,7 @@ class MusicControllerImpl @Inject constructor(
     }
 
     override fun togglePlayPause() {
-        val controller = mediaController
+        val controller = liveController()
         if (controller == null || (controller.mediaItemCount == 0 && !restoreDone)) {
             // E.g. the widget's play button started the app: play once the saved queue is back.
             playAfterRestore = true
@@ -610,13 +629,19 @@ class MusicControllerImpl @Inject constructor(
                         }
                     }
                 }
-                // Adaptive polling: fast only for the fallback loop, otherwise just UI updates
-                val pollingDelay = when {
-                    !playing -> 250L
-                    _loopMode.value && activeClip == null && _loopEnd.value != null -> 20L
-                    else -> 100L
+                // Adaptive polling: fast only for the fallback loop, 10x a second while a screen
+                // shows the position, and once a second otherwise (app in the background).
+                val fallbackLoopArmed = _loopMode.value && activeClip == null && _loopEnd.value != null
+                when {
+                    // Paused: nothing moves, so just wake up when playback starts (or after a second).
+                    !playing -> {
+                        kotlinx.coroutines.delay(250L)
+                        kotlinx.coroutines.withTimeoutOrNull(750L) { _isPlaying.first { it } }
+                    }
+                    fallbackLoopArmed -> kotlinx.coroutines.delay(20L)
+                    _currentPosition.subscriptionCount.value > 0 -> kotlinx.coroutines.delay(100L)
+                    else -> kotlinx.coroutines.delay(1_000L)
                 }
-                kotlinx.coroutines.delay(pollingDelay)
             }
         }
     }
@@ -659,7 +684,7 @@ class MusicControllerImpl @Inject constructor(
     override val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
 
     override fun skipToQueueItem(index: Int) {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         if (index !in 0 until controller.mediaItemCount) return
         controller.seekToDefaultPosition(index)
         if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
@@ -667,7 +692,7 @@ class MusicControllerImpl @Inject constructor(
     }
 
     override fun removeFromQueue(index: Int) {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         if (index !in 0 until controller.mediaItemCount) return
         activeClip?.let { clip ->
             activeClip = when {
@@ -685,7 +710,7 @@ class MusicControllerImpl @Inject constructor(
     }
 
     override fun moveQueueItem(from: Int, to: Int) {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         val count = controller.mediaItemCount
         if (from !in 0 until count || to !in 0 until count || from == to) return
         activeClip?.let { clip ->
@@ -708,7 +733,7 @@ class MusicControllerImpl @Inject constructor(
     override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
 
     override fun toggleShuffleMode() {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         val newMode = !controller.shuffleModeEnabled
         controller.shuffleModeEnabled = newMode
         _shuffleModeEnabled.value = newMode
@@ -716,7 +741,7 @@ class MusicControllerImpl @Inject constructor(
     }
 
     override fun toggleRepeatMode() {
-        val controller = mediaController ?: return
+        val controller = liveController() ?: return
         val clip = activeClip
         val current = clip?.savedRepeatMode ?: controller.repeatMode
         val newMode = when (current) {
@@ -850,4 +875,32 @@ class MusicControllerImpl @Inject constructor(
         const val SLEEP_FADE_MS = 10_000L
         const val POSITION_SAVE_INTERVAL_MS = 10_000L
     }
+
+    // Declared last: it reads state flows that are initialized further up.
+    init {
+        // Keep the home-screen widget in step with what's playing.
+        scope.launch {
+            combine(_currentSong, _isPlaying, _queueIndex, _queueSize, combine(_repeatMode, _shuffleModeEnabled, ::Pair)) {
+                song, playing, index, size, modes -> WidgetInputs(song, playing, index, size, modes.first, modes.second)
+            }
+                .collectLatest { w ->
+                    try {
+                        com.bitvibe.app.ui.widget.PlayerWidget.update(
+                            context, w.song, w.playing, w.queueIndex, w.queueSize, w.repeatMode, w.shuffle
+                        )
+                    } catch (e: Exception) {
+                        Log.w("MusicController", "Widget update failed", e)
+                    }
+                }
+        }
+    }
 }
+
+private data class WidgetInputs(
+    val song: AudioFile?,
+    val playing: Boolean,
+    val queueIndex: Int,
+    val queueSize: Int,
+    val repeatMode: Int,
+    val shuffle: Boolean
+)
