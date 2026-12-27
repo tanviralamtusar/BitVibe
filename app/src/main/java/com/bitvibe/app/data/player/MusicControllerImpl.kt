@@ -66,18 +66,6 @@ class MusicControllerImpl @Inject constructor(
     override val currentSong: StateFlow<AudioFile?> = _currentSong.asStateFlow()
 
     init {
-        // Keep the home-screen widget in step with what's playing.
-        scope.launch {
-            combine(_currentSong, _isPlaying) { song, playing -> song to playing }
-                .collectLatest { (song, playing) ->
-                    try {
-                        com.bitvibe.app.ui.widget.PlayerWidget.update(context, song, playing)
-                    } catch (e: Exception) {
-                        Log.w("MusicController", "Widget update failed", e)
-                    }
-                }
-        }
-
         val sessionToken = SessionToken(context, ComponentName(context, MusicService::class.java))
         mediaControllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         mediaControllerFuture?.addListener({
@@ -856,4 +844,32 @@ class MusicControllerImpl @Inject constructor(
         const val SLEEP_FADE_MS = 10_000L
         const val POSITION_SAVE_INTERVAL_MS = 10_000L
     }
+
+    // Declared last: it reads state flows that are initialized further up.
+    init {
+        // Keep the home-screen widget in step with what's playing.
+        scope.launch {
+            combine(_currentSong, _isPlaying, _queueIndex, _queueSize, combine(_repeatMode, _shuffleModeEnabled, ::Pair)) {
+                song, playing, index, size, modes -> WidgetInputs(song, playing, index, size, modes.first, modes.second)
+            }
+                .collectLatest { w ->
+                    try {
+                        com.bitvibe.app.ui.widget.PlayerWidget.update(
+                            context, w.song, w.playing, w.queueIndex, w.queueSize, w.repeatMode, w.shuffle
+                        )
+                    } catch (e: Exception) {
+                        Log.w("MusicController", "Widget update failed", e)
+                    }
+                }
+        }
+    }
 }
+
+private data class WidgetInputs(
+    val song: AudioFile?,
+    val playing: Boolean,
+    val queueIndex: Int,
+    val queueSize: Int,
+    val repeatMode: Int,
+    val shuffle: Boolean
+)

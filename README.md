@@ -15,9 +15,14 @@ player chooses where a "Play next" song lands in the shuffled order.
 
 ## Home-screen widget
 
-Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: cover, title, artist, and
-previous / play-pause / next. Tap the widget itself to open the app. If BeatVibe isn't running,
-play starts it and continues the last queue.
+Long-press the home screen → Widgets → BeatVibe to add a 4×1 player: round cover, title, the
+song's place in the queue ("12/340") with artist and album, and repeat / previous / back 10 s /
+play-pause / forward 10 s / next / shuffle. Repeat and shuffle are dim when off; repeat shows a 1
+when repeating one song. Tap the widget itself to open the app. If BeatVibe isn't running, play
+starts it and continues the last queue.
+
+The media notification (and lock screen) also has shuffle and repeat buttons next to
+previous / play-pause / next.
 
 ## Equalizer presets
 
